@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BankDataCollector · 憑證保險箱管理</title>
+<link rel="stylesheet" href="/static/vault.css" />
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>BankDataCollector · 憑證保險箱</h1>
+      <div class="sub">僅監聽本機 <span class="mono">127.0.0.1</span> · AES-256-GCM 加密儲存於 <span class="mono">data/vault.db</span></div>
+    </div>
+    <div>
+      <span id="statusPill" class="pill">檢查狀態中...</span>
+      <button id="lockBtn" class="hidden" onclick="lockVault()" style="margin-left:8px;">鎖定保險箱</button>
+    </div>
+  </header>
+
+  <div id="alertBox" class="msg"></div>
+
+  <section id="unlockCard" class="card">
+    <h2 id="unlockTitle">解鎖憑證保險箱</h2>
+    <p id="unlockDesc" class="sub" style="margin-top:-6px;"></p>
+    <form onsubmit="unlockVault(event)">
+      <div style="max-width:420px;">
+        <label for="masterPw">主密碼</label>
+        <input id="masterPw" type="password" autocomplete="current-password" required />
+      </div>
+      <div id="confirmWrap" class="hidden" style="max-width:420px;margin-top:12px;">
+        <label for="masterPwConfirm">再次輸入主密碼確認</label>
+        <input id="masterPwConfirm" type="password" autocomplete="new-password" />
+      </div>
+      <div class="btn-row">
+        <button type="submit" class="primary" id="unlockBtn">解鎖</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="managerArea" class="hidden">
+    <div class="card">
+      <h2>新增或更新機構憑證</h2>
+      <form id="credForm" onsubmit="saveAccount(event)">
+        <div class="select-row">
+          <div>
+            <label for="instSearch">快速搜尋代碼或名稱</label>
+            <input id="instSearch" type="search" placeholder="例：004、700、9A00、悠遊" oninput="filterInstitutions()" />
+          </div>
+          <div>
+            <label for="instSelect">選擇機構（依代碼排列）</label>
+            <select id="instSelect" onchange="renderDynamicFields()"></select>
+          </div>
+          <div>
+            <label for="accountLabel">帳戶／卡片標籤</label>
+            <input id="accountLabel" type="text" maxlength="40" placeholder="例：主卡、備用卡、薪轉戶" oninput="renderDynamicFields()" />
+            <div class="hint">同機構多筆資料請填不同標籤；留空為 default</div>
+          </div>
+        </div>
+
+        <div id="instMeta" class="inst-meta"></div>
+        <div id="dynamicFields" class="fields-grid"></div>
+
+        <div class="btn-row">
+          <button type="submit" class="primary">加密儲存</button>
+          <button type="button" id="cancelEditBtn" class="hidden" onclick="cancelEdit()">取消編輯</button>
+          <button type="button" onclick="clearFieldInputs()">清空輸入</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>已儲存的憑證資料（同筆橫向顯示）</h2>
+      <div class="sub" style="margin:-8px 0 12px;">預設遮罩規則：電子票證卡號顯示前 4 後 4、身分證字號顯示前 3 後 3、其餘欄位全遮罩。</div>
+      <div id="accountsContainer"></div>
+    </div>
+  </section>
+</div>
+
+<script id="vault-config" type="application/json">{"csrf":"","catalog":[]}</script>
+<script src="/static/vault.js"></script>
+</body>
+</html>

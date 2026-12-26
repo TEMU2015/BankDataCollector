@@ -1,0 +1,1605 @@
+{
+  "uncategorized": "尚未分類",
+  "groups": {
+    "expense": [
+      "飲食",
+      "交通",
+      "住家",
+      "費用/手續費",
+      "現金消費",
+      "購物",
+      "學習",
+      "休閒娛樂",
+      "捐款",
+      "電信費",
+      "服飾",
+      "醫療",
+      "藥妝",
+      "保險"
+    ],
+    "income": [
+      "薪資",
+      "獎金",
+      "兼職",
+      "生活費",
+      "利息所得",
+      "股利",
+      "優惠回饋",
+      "發票/彩券中獎",
+      "交易退款",
+      "投資獲利",
+      "退休金"
+    ],
+    "transfer": [
+      "帳戶互轉",
+      "繳信用卡費",
+      "電子票證加值",
+      "投資買賣",
+      "外幣買賣",
+      "轉定存",
+      "定存到期",
+      "代收代付代轉",
+      "代購充抵",
+      "續上一筆",
+      "重複下載交易"
+    ]
+  },
+  "always_non_expense": [
+    "續上一筆",
+    "重複下載交易"
+  ],
+  "internal_transfer_candidates": [
+    "代收代付代轉",
+    "代購充抵",
+    "外幣買賣",
+    "定存到期",
+    "帳戶互轉",
+    "繳信用卡費",
+    "續上一筆",
+    "轉定存",
+    "重複下載交易",
+    "電子票證加值"
+  ],
+  "merchant_rules": [
+    {
+      "keyword": "續上一筆",
+      "category": "續上一筆",
+      "priority": 5
+    },
+    {
+      "keyword": "重複明細",
+      "category": "重複下載交易",
+      "priority": 5
+    },
+    {
+      "keyword": "專案定期存款",
+      "category": "定存到期",
+      "priority": 10
+    },
+    {
+      "keyword": "自動加值",
+      "category": "電子票證加值",
+      "priority": 10
+    },
+    {
+      "keyword": "悠遊加值",
+      "category": "電子票證加值",
+      "priority": 10
+    },
+    {
+      "keyword": "ICASH 加值",
+      "category": "電子票證加值",
+      "priority": 10
+    },
+    {
+      "keyword": "金融卡加值服務",
+      "category": "電子票證加值",
+      "priority": 10
+    },
+    {
+      "keyword": "一卡通電支儲值",
+      "category": "帳戶互轉",
+      "priority": 10
+    },
+    {
+      "keyword": "一卡通MONEY提領",
+      "category": "帳戶互轉",
+      "priority": 10
+    },
+    {
+      "keyword": "台鐵加值自動售票機",
+      "category": "電子票證加值",
+      "priority": 10
+    },
+    {
+      "keyword": "信用卡款",
+      "category": "繳信用卡費",
+      "priority": 10
+    },
+    {
+      "keyword": "卡款扣繳",
+      "category": "繳信用卡費",
+      "priority": 10
+    },
+    {
+      "keyword": "信用卡費",
+      "category": "繳信用卡費",
+      "priority": 10
+    },
+    {
+      "keyword": "網路繳信用卡",
+      "category": "繳信用卡費",
+      "priority": 10
+    },
+    {
+      "keyword": "全國繳費網繳款",
+      "category": "繳信用卡費",
+      "priority": 10
+    },
+    {
+      "keyword": "本行自動轉帳繳款",
+      "category": "繳信用卡費",
+      "priority": 10
+    },
+    {
+      "keyword": "感謝您用網路銀行繳款",
+      "category": "繳信用卡費",
+      "priority": 10
+    },
+    {
+      "keyword": "跨行轉帳",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "門號跨轉",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "門號轉帳",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "網際轉",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "網路跨行轉帳",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "網銀跨行轉帳",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "網銀轉帳",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "網銀預約跨行轉帳",
+      "category": "帳戶互轉",
+      "priority": 12
+    },
+    {
+      "keyword": "定期存款",
+      "category": "轉定存",
+      "priority": 12
+    },
+    {
+      "keyword": "結購外幣",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "外幣結售",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "網結購",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "網銀外存",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "存入日圓",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "存入 日圓",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "存入美元",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "存入 美元",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "JPY結售",
+      "category": "外幣買賣",
+      "priority": 12
+    },
+    {
+      "keyword": "APP-悠遊卡加值機",
+      "category": "電子票證加值",
+      "priority": 10
+    },
+    {
+      "keyword": "愛金卡電支扣款",
+      "category": "電子票證加值",
+      "priority": 10
+    },
+    {
+      "keyword": "申購預扣 - 手續費",
+      "category": "費用/手續費",
+      "priority": 12
+    },
+    {
+      "keyword": "退貨",
+      "category": "交易退款",
+      "priority": 15
+    },
+    {
+      "keyword": "退款",
+      "category": "交易退款",
+      "priority": 15
+    },
+    {
+      "keyword": "錯誤更正",
+      "category": "交易退款",
+      "priority": 15
+    },
+    {
+      "keyword": "年費優惠免收",
+      "category": "交易退款",
+      "priority": 15
+    },
+    {
+      "keyword": "年費調減",
+      "category": "交易退款",
+      "priority": 15
+    },
+    {
+      "keyword": "申購預扣",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "申購退還",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "存券匯撥",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "交割股款",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "預扣股款",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "證券定期",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "定期買股",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "劃撥交割",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "股票款",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "投資漲跌",
+      "category": "投資買賣",
+      "priority": 15
+    },
+    {
+      "keyword": "基金贖回",
+      "category": "投資獲利",
+      "priority": 15
+    },
+    {
+      "keyword": "基金買回",
+      "category": "投資獲利",
+      "priority": 15
+    },
+    {
+      "keyword": "投資獲利",
+      "category": "投資獲利",
+      "priority": 15
+    },
+    {
+      "keyword": "中獎發票儲值",
+      "category": "發票/彩券中獎",
+      "priority": 12
+    },
+    {
+      "keyword": "現金股息",
+      "category": "股利",
+      "priority": 15
+    },
+    {
+      "keyword": "現金股利",
+      "category": "股利",
+      "priority": 15
+    },
+    {
+      "keyword": "基金配息",
+      "category": "股利",
+      "priority": 15
+    },
+    {
+      "keyword": "股利",
+      "category": "股利",
+      "priority": 18
+    },
+    {
+      "keyword": "股息",
+      "category": "股利",
+      "priority": 18
+    },
+    {
+      "keyword": "VOO息",
+      "category": "股利",
+      "priority": 15
+    },
+    {
+      "keyword": "VOO 息",
+      "category": "股利",
+      "priority": 15
+    },
+    {
+      "keyword": "回饋加值",
+      "category": "優惠回饋",
+      "priority": 10
+    },
+    {
+      "keyword": "現金回饋",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "跨行現金存款回饋",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "BT21行動支付加碼",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "BT21電子帳單消費",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "BT21消費",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "UBEAR卡",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "行動支付加碼",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "網購加碼",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "加值回饋金",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "跨存優惠回饋",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "JCB悠遊卡加值回饋金",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "MEN GO",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "熊本熊卡",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "E POINT折抵",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "MASTERCARDTRAVELREWARD",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "點數折抵",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "財金代發平台",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "即時代發平台",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "紅包平台",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "轉帳超EASY",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "蛇年金好運",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "台灣PAY掃碼購物2%回饋",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "BT21一般消費",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "BT21新戶加碼",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "R幣兌換金",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "天天悠遊付",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "開戶回饋金",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "MD刷卡金",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "天天發紅包",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "紅包大放送",
+      "category": "優惠回饋",
+      "priority": 15
+    },
+    {
+      "keyword": "中獎發票",
+      "category": "發票/彩券中獎",
+      "priority": 15
+    },
+        {
+      "keyword": "利息",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "存款息",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "存款利息",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "活儲息",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "活存息",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "CREDIT INTEREST",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "JPY利息",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "利息存入",
+      "category": "利息所得",
+      "priority": 18
+    },
+    {
+      "keyword": "口袋帳戶",
+      "category": "利息所得",
+      "priority": 20
+    },
+    {
+      "keyword": "薪資",
+      "category": "薪資",
+      "priority": 18
+    },
+    {
+      "keyword": "薪  資",
+      "category": "薪資",
+      "priority": 18
+    },
+    {
+      "keyword": "獎學金",
+      "category": "獎金",
+      "priority": 20
+    },
+    {
+      "keyword": "貨款",
+      "category": "兼職",
+      "priority": 20
+    },
+    {
+      "keyword": "國立成功大學醫學院附設醫院",
+      "category": "醫療",
+      "priority": 20
+    },
+    {
+      "keyword": "馬偕紀念醫院",
+      "category": "醫療",
+      "priority": 20
+    },
+    {
+      "keyword": "流感疫苗",
+      "category": "醫療",
+      "priority": 20
+    },
+    {
+      "keyword": "病歷申請",
+      "category": "醫療",
+      "priority": 20
+    },
+    {
+      "keyword": "國泰世紀產物保險",
+      "category": "保險",
+      "priority": 20
+    },
+    {
+      "keyword": "產物保險",
+      "category": "保險",
+      "priority": 22
+    },
+    {
+      "keyword": "台鐵餐旅",
+      "category": "飲食",
+      "priority": 20
+    },
+    {
+      "keyword": "臺鐵餐旅",
+      "category": "飲食",
+      "priority": 20
+    },
+    {
+      "keyword": "鐵路餐廳",
+      "category": "飲食",
+      "priority": 20
+    },
+    {
+      "keyword": "台灣鐵路",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "臺灣鐵路",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "國營臺灣鐵路",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "台鐵",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "臺鐵",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "高鐵",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "台灣高速鐵路",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "高雄輕軌",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "台北捷運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "臺北捷運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "捷運",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "微笑單車",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "YOUBIKE",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "府城客運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "大都會客運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "漢程汽車",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "興南客運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "欣欣客運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "和欣汽車客運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "統聯汽車客運",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "和欣客運",
+      "category": "交通",
+      "priority": 26
+    },
+    {
+      "keyword": "統聯客運",
+      "category": "交通",
+      "priority": 26
+    },
+    {
+      "keyword": "巨業交通",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "中興巴士",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "大有巴士",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "光華巴士",
+      "category": "交通",
+      "priority": 25
+    },
+    {
+      "keyword": "55688",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "LINE GO",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "LINEGO",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "OSAKAMETRO",
+      "category": "交通",
+      "priority": 26
+    },
+    {
+      "keyword": "NANKAI",
+      "category": "交通",
+      "priority": 26
+    },
+    {
+      "keyword": "大都會",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "客運",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "公車",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "中油",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "停車",
+      "category": "交通",
+      "priority": 28
+    },
+    {
+      "keyword": "波波洗衣",
+      "category": "住家",
+      "priority": 25
+    },
+    {
+      "keyword": "波波投幣洗衣",
+      "category": "住家",
+      "priority": 25
+    },
+    {
+      "keyword": "乾洗店",
+      "category": "住家",
+      "priority": 25
+    },
+    {
+      "keyword": "宿舍電費",
+      "category": "住家",
+      "priority": 25
+    },
+    {
+      "keyword": "離宿電費",
+      "category": "住家",
+      "priority": 25
+    },
+    {
+      "keyword": "期末電費",
+      "category": "住家",
+      "priority": 25
+    },
+    {
+      "keyword": "寢室電費",
+      "category": "住家",
+      "priority": 25
+    },
+    {
+      "keyword": "遠傳電信費",
+      "category": "電信費",
+      "priority": 25
+    },
+    {
+      "keyword": "遠傳電信",
+      "category": "電信費",
+      "priority": 26
+    },
+    {
+      "keyword": "中華電信",
+      "category": "電信費",
+      "priority": 26
+    },
+    {
+      "keyword": "國外交易服務費",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "國外交易手續費",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "交易手續費",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "郵務支付",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "大友影印行",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "宏羚股份有限公司",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "戶政事務所",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "在學證明",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "成績單",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "歐尼韓式飯捲",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "周氏自助餐",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "吉米食堂",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "常春藤咖啡",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "常春藤烘焙",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "常春藤烘培",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "常春藤麵包坊",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "成曦廚房",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "牧心餐坊",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "牧南食坊",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "MR.布魯",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "宜華蛋餅",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "御鍋燒",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "哈胖育樂店",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "阿三哥粥品",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "LOUISA COFFEE",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "路易莎",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "再十鬆餅",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "SUBWAY",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "玖伍牛肉麵",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "珍煮丹",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "三商餐飲",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "蘋果貓手工餅乾",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "甘泉魚麵",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "八方雲集",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "糰GO",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "松屋",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "原型飯包",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "黑盤PASTA",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "馥奇手工餅乾",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "連得堂",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "米多一點",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "建楓小吃店",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "康達盛通",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "LAWSON",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "爭鮮",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "煎餅王",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "洛克爍克",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "普諾麵包坊",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "明新食品",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "小南門傳統豆花",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "巧之味",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "倫敦派羅傑斯",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "三胡町",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "SUKIYA",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "SEMEUR聖娜",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "21風味館",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "再吃兩口",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "統一超商",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "7-ELEVEN",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "全家便利商店",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "全家",
+      "category": "飲食",
+      "priority": 34
+    },
+    {
+      "keyword": "萊爾富",
+      "category": "飲食",
+      "priority": 34
+    },
+    {
+      "keyword": "全聯福利中心",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "全聯",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "四海遊龍",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "家福股份有限公司",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "家樂福",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "星巴克",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "台灣麥當勞",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "麥當勞",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "摩斯",
+      "category": "飲食",
+      "priority": 32
+    },
+    {
+      "keyword": "搗蛋貓早午餐",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "新新生",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "和德昌",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "漢堡王",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "BURGER KING",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "億品鍋",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "吉野家",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "頂呱呱",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "飯丸屋",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "KFC",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "派克雞排",
+      "category": "飲食",
+      "priority": 30
+    },
+    {
+      "keyword": "CHATGPT",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "OPENAI",
+      "category": "學習",
+      "priority": 32
+    },
+    {
+      "keyword": "GOOGLE*COLAB",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "MS365",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "台灣知識庫",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "麗文校園書局",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "師範大學進修推廣",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "科學教育館",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "九乘九文具",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "光南大批發",
+      "category": "學習",
+      "priority": 30
+    },
+    {
+      "keyword": "寶雅",
+      "category": "藥妝",
+      "priority": 30
+    },
+    {
+      "keyword": "屈臣氏",
+      "category": "藥妝",
+      "priority": 30
+    },
+    {
+      "keyword": "康是美",
+      "category": "藥妝",
+      "priority": 30
+    },
+    {
+      "keyword": "優衣庫",
+      "category": "服飾",
+      "priority": 30
+    },
+    {
+      "keyword": "UNIQLO",
+      "category": "服飾",
+      "priority": 30
+    },
+    {
+      "keyword": "DECATHLON",
+      "category": "服飾",
+      "priority": 30
+    },
+    {
+      "keyword": "迪卡儂",
+      "category": "服飾",
+      "priority": 30
+    },
+    {
+      "keyword": "摩曼頓",
+      "category": "服飾",
+      "priority": 30
+    },
+    {
+      "keyword": "新象洗衣",
+      "category": "服飾",
+      "priority": 30
+    },
+    {
+      "keyword": "3C襪舍",
+      "category": "服飾",
+      "priority": 30
+    },
+    {
+      "keyword": "新光三越",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "遠東百貨",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "三創生活園區",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "南紡購物中心",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "證件快照",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "台灣教會公報社",
+      "category": "購物",
+      "priority": 30
+    },
+    {
+      "keyword": "臺南市孔廟文化基金會",
+      "category": "購物",
+      "priority": 30
+    },
+    {
+      "keyword": "101文具天堂",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "小北百貨",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "光榮鎖店",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "茂訊電腦",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "MOMO購物網",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "富邦MOMO",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "蝦皮",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "PCHOME",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "GOOGLE ONE",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "BITWARDEN",
+      "category": "購物",
+      "priority": 32
+    },
+    {
+      "keyword": "STEAMGAMES",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "STEAM PURCHASE",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "KLOOK",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "LINE STORE",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "奇美博物館",
+      "category": "休閒娛樂",
+      "priority": 30
+    },
+    {
+      "keyword": "威秀影城",
+      "category": "休閒娛樂",
+      "priority": 30
+    },
+    {
+      "keyword": "YOUTUBE",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "順發3C",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "東南旅行社",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "深澳鐵道自行車",
+      "category": "休閒娛樂",
+      "priority": 32
+    },
+    {
+      "keyword": "臺灣史前文化博物館",
+      "category": "休閒娛樂",
+      "priority": 30
+    },
+    {
+      "keyword": "隆田文化",
+      "category": "休閒娛樂",
+      "priority": 30
+    },
+    {
+      "keyword": "報導者文化基金會",
+      "category": "捐款",
+      "priority": 30
+    },
+    {
+      "keyword": "南迴基金會",
+      "category": "捐款",
+      "priority": 30
+    },
+    {
+      "keyword": "恆春基督教醫院",
+      "category": "捐款",
+      "priority": 30
+    },
+    {
+      "keyword": "校友捐款",
+      "category": "捐款",
+      "priority": 30
+    },
+    {
+      "keyword": "外交部領事事務局",
+      "category": "費用/手續費",
+      "priority": 25
+    },
+    {
+      "keyword": "晶片卡提款",
+      "category": "現金消費",
+      "priority": 35
+    },
+    {
+      "keyword": "跨行提款",
+      "category": "現金消費",
+      "priority": 35
+    },
+    {
+      "keyword": "無卡提款",
+      "category": "現金消費",
+      "priority": 35
+    },
+    {
+      "keyword": "無卡跨提",
+      "category": "現金消費",
+      "priority": 35
+    },
+    {
+      "keyword": "跨行無卡提優",
+      "category": "現金消費",
+      "priority": 35
+    },
+    {
+      "keyword": "掌靜脈提款",
+      "category": "現金消費",
+      "priority": 35
+    },
+    {
+      "keyword": "指靜脈提款",
+      "category": "現金消費",
+      "priority": 35
+    },
+    {
+      "keyword": "自行提款",
+      "category": "現金消費",
+      "priority": 35
+    }
+  ]
+}

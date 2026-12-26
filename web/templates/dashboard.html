@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BankDataCollector · 資產與交易總覽</title>
+<style id="dashboard-style">/*DASHBOARD_CSS*/</style>
+</head>
+<body>
+<nav class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-left">
+      <a class="brand-link" href="/overview" data-nav="overview">
+        <span class="brand-dot"></span>
+        <span class="brand-title">BankDataCollector</span>
+      </a>
+      <div class="nav-tabs" role="navigation" aria-label="主導覽">
+        <a class="nav-tab" href="/overview" data-nav="overview">資產總覽</a>
+        <a class="nav-tab" href="/accounts" data-nav="accounts">帳戶</a>
+        <a class="nav-tab" href="/transactions" data-nav="transactions">明細</a>
+        <a class="nav-tab" href="/raw" data-nav="raw">原始</a>
+        <a class="nav-tab" href="/rules" data-nav="rules">規則管理</a>
+        <a class="nav-tab" href="/vault" data-nav="vault">憑證管理</a>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="pill">{{MODE_BADGE}}</span>
+      <button type="button" onclick="generateCodeMap()">產生對照表</button>
+      <button type="button" onclick="exportCSV()">匯出 CSV</button>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+  <div class="page-meta">
+    <span>最後同步：{{LAST_SYNCED}}</span>
+  </div>
+
+  <!-- 1. 資產總覽 (/overview) -->
+  <section id="view-overview" class="page-view" hidden>
+    <div class="mb-hero card">
+      <div>
+        <div class="hero-label">票證總餘額</div>
+        <div class="hero-value">{{TOTAL_BALANCE}}</div>
+        <div class="hero-sub">已匯入帳戶最新餘額加總 · 共 <span id="overviewAccountCount">0</span> 個帳戶</div>
+      </div>
+      <div class="hero-stats">
+        <div class="hero-stat">
+          <span class="kpi-label">累積消費</span>
+          <strong class="expense-text">{{TOTAL_EXPENSE}}</strong>
+        </div>
+        <div class="hero-stat">
+          <span class="kpi-label">累積加值</span>
+          <strong class="income-text">{{TOTAL_TOPUP}}</strong>
+        </div>
+        <div class="hero-stat">
+          <span class="kpi-label">顯示 / 原始筆數</span>
+          <strong>{{TX_COUNT}} / {{RAW_TX_COUNT}}</strong>
+        </div>
+        <div class="hero-stat">
+          <span class="kpi-label">待確認分類</span>
+          <strong>{{UNCAT_COUNT}} 家</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="mid-grid">
+      <div class="card">
+        <h2>消費分類分佈與重點提醒</h2>
+        <div class="insights-grid">
+          <!--DONUT_SVG-->
+          <div class="alerts"><!--ALERT_ITEMS--></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>各機構同步狀態</h2>
+        <table>
+          <thead>
+            <tr><th>機構</th><th>狀態</th><th>同步明細</th><th>時間</th></tr>
+          </thead>
+          <tbody><!--SYNC_ROWS--></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <h2 style="margin:0;">帳戶餘額一覽</h2>
+        <a class="text-link" href="/accounts" data-nav="accounts">查看全部帳戶 →</a>
+      </div>
+      <div id="overviewAccountsGrid" class="accounts-grid"></div>
+    </div>
+  </section>
+
+  <!-- 2. 帳戶列表 (/accounts) -->
+  <section id="view-accounts" class="page-view" hidden>
+    <div class="section-head">
+      <div>
+        <h1 class="page-title">帳戶</h1>
+        <div class="page-sub">依銀行、證券、電子票證分組並將同公司排列在一起；點選卡片檢視明細</div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="toggleAccountSortBtn" type="button" onclick="toggleAccountSortMode()">調整排序</button>
+      </div>
+    </div>
+    <div id="accountCopyToast" class="trip-toast" hidden>
+      <span id="accountCopyToastText"></span>
+    </div>
+    <div id="accountsGrid"></div>
+  </section>
+
+  <!-- 2b. 個別帳戶明細 (/accounts/<id>) -->
+  <section id="view-account-detail" class="page-view" hidden>
+    <div class="section-head">
+      <div>
+        <a class="back-link" href="/accounts" data-nav="accounts">← 返回所有帳戶</a>
+        <div style="display:flex; align-items:center; gap:10px; margin-top:6px; flex-wrap:wrap;">
+          <h1 id="accountDetailTitle" class="page-title" style="margin:0;">帳戶明細</h1>
+          <button type="button" class="mini-btn" onclick="renameCurrentAccount()">編輯名稱</button>
+        </div>
+        <div id="accountDetailSub" class="page-sub"></div>
+      </div>
+      <div class="account-hero-balance">
+        <div id="accountDetailBalanceLabel" class="kpi-label">最新餘額</div>
+        <div id="accountDetailBalance" class="hero-value-sm">—</div>
+      </div>
+    </div>
+
+    <!-- 證券帳戶專用：即時庫存、交割款與已實現損益 -->
+    <div id="securitiesDetailSection" hidden>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="table-toolbar">
+          <div class="toolbar-title">
+            <h2 style="margin:0;">即時庫存（含零股）</h2>
+            <span id="secPositionsSummary" class="muted" style="font-size:12.5px;"></span>
+          </div>
+          <button id="secSyncBtn" type="button" class="mini-btn" onclick="syncSecuritiesFromUI()">立即同步證券帳務</button>
+        </div>
+        <div id="secSyncToast" class="trip-toast" hidden>
+          <span id="secSyncToastText"></span>
+        </div>
+        <div class="table-scroll">
+          <table class="tx-table" style="min-width:680px;">
+            <thead>
+              <tr>
+                <th>股號／名稱</th>
+                <th>交易別</th>
+                <th>方向</th>
+                <th class="right">股數</th>
+                <th class="right">均價</th>
+                <th class="right">現價</th>
+                <th class="right">未實現損益</th>
+                <th>更新時間</th>
+              </tr>
+            </thead>
+            <tbody id="secPositionsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="table-toolbar">
+          <h2 style="margin:0;">近三日交割款（T+0 / T+1 / T+2）</h2>
+        </div>
+        <div class="table-scroll">
+          <table class="tx-table" style="min-width:480px;">
+            <thead>
+              <tr>
+                <th>款項類別</th>
+                <th>交割日期</th>
+                <th class="right">金額</th>
+                <th>同步時間</th>
+              </tr>
+            </thead>
+            <tbody id="secSettlementsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="table-toolbar">
+          <div class="toolbar-title">
+            <h2 style="margin:0;">買進／賣出成交紀錄（交割款對照）</h2>
+            <span id="secTradesSummary" class="muted" style="font-size:12.5px;"></span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="tx-table" style="min-width:720px;">
+            <thead>
+              <tr>
+                <th>成交時間</th>
+                <th>股號／名稱</th>
+                <th>方向</th>
+                <th>交易別</th>
+                <th class="right">股數</th>
+                <th class="right">成交價</th>
+                <th class="right">成交金額</th>
+                <th>委託／成交序號</th>
+              </tr>
+            </thead>
+            <tbody id="secTradesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="table-toolbar">
+          <div class="toolbar-title">
+            <h2 style="margin:0;">已實現損益</h2>
+            <span id="secPlSummary" class="muted" style="font-size:12.5px;"></span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="tx-table" style="min-width:720px;">
+            <thead>
+              <tr>
+                <th>成交日期</th>
+                <th>股號／名稱</th>
+                <th>交易別</th>
+                <th class="right">數量</th>
+                <th class="right">成交價</th>
+                <th class="right">手續費</th>
+                <th class="right">證交稅</th>
+                <th class="right">損益</th>
+                <th class="right">報酬率</th>
+              </tr>
+            </thead>
+            <tbody id="secPlBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="bankDetailSection" hidden>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="table-toolbar">
+          <div class="toolbar-title">
+            <h2 style="margin:0;">銀行／郵局交易明細</h2>
+            <span id="bankTxSummary" class="muted" style="font-size:12.5px;"></span>
+          </div>
+          <div class="filters">
+            <input id="bankSearchInput" type="search" placeholder="搜尋交易類別、帳號、戶名、備註..." oninput="renderAccountDetail()" />
+            <button type="button" class="mini-btn" onclick="toggleBankAliasPanel()">管理對方戶名</button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="tx-table" style="min-width:780px;">
+            <thead>
+              <tr>
+                <th>交易時間</th>
+                <th>交易類別</th>
+                <th>帳號</th>
+                <th>備註／附言</th>
+                <th class="right">提款</th>
+                <th class="right">存款</th>
+                <th class="right">結存</th>
+                <th class="center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="bankTxBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <div id="eTicketTxCard" class="card">
+      <div class="table-toolbar">
+        <div class="toolbar-title">
+          <h2 style="margin:0;">帳戶交易明細</h2>
+          <label class="toggle-wrap">
+            <input id="accMergeTripsToggle" type="checkbox" checked onchange="renderAccountDetail()" />
+            <span>合併連續進出站</span>
+          </label>
+          <button id="accUndoTripBtn" type="button" class="mini-btn" onclick="handleUndoTrip()" hidden>↩ 復原連結變更</button>
+        </div>
+        <div class="filters">
+          <input id="accSearchInput" type="search" placeholder="搜尋商店、公司、站點、路線..." oninput="renderAccountDetail()" />
+          <select id="accCategoryFilter" onchange="renderAccountDetail()"><!--CATEGORY_OPTIONS--></select>
+        </div>
+      </div>
+      <div id="accLinkBanner" class="link-banner" hidden>
+        <span id="accLinkBannerText"></span>
+        <button type="button" class="mini-btn" onclick="cancelLinkSelection()">取消選取</button>
+      </div>
+      <div id="accTripToast" class="trip-toast" hidden>
+        <span id="accTripToastText"></span>
+        <button id="accTripToastUndoBtn" type="button" class="mini-btn" onclick="handleUndoTrip()" hidden>復原</button>
+      </div>
+      <div class="table-scroll">
+        <table class="tx-table">
+          <thead>
+            <tr>
+              <th>日期時間（出站為主）</th>
+              <th>分類</th>
+              <th>交易類別</th>
+              <th>商店／公司</th>
+              <th>路線／站點</th>
+              <th class="right">金額</th>
+              <th class="right">餘額</th>
+              <th class="center">操作</th>
+            </tr>
+          </thead>
+          <tbody id="accTxBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 全部明細 (/transactions) — 不顯示個別餘額 -->
+  <section id="view-transactions" class="page-view" hidden>
+    <div class="section-head">
+      <div>
+        <h1 class="page-title">明細</h1>
+        <div class="page-sub">依序顯示所有交易明細（不顯示個別餘額）；內部互轉以淺灰文字呈現，點選列可查看單一明細</div>
+      </div>
+      <div id="txSummaryBar" class="summary-chips"></div>
+    </div>
+
+    <div class="sub-tabs" role="tablist" aria-label="交易方向檢視">
+      <button type="button" class="sub-tab active" data-tx-tab="all" onclick="setTxViewTab('all')">全部</button>
+      <button type="button" class="sub-tab" data-tx-tab="income" onclick="setTxViewTab('income')">收入</button>
+      <button type="button" class="sub-tab" data-tx-tab="expense" onclick="setTxViewTab('expense')">支出</button>
+      <button type="button" class="sub-tab" data-tx-tab="zero" onclick="setTxViewTab('zero')">零值交易</button>
+    </div>
+
+    <div id="txCategoryTotals" class="cat-totals-bar"></div>
+
+    <div class="card">
+      <div class="multi-filter-bar">
+        <input id="searchInput" type="search" placeholder="搜尋商店、公司、站點、路線..." oninput="renderRows()" />
+        <select id="instFilter" onchange="onInstFilterChange()"><option value="">全部機構</option></select>
+        <select id="accountFilter" onchange="renderRows()"><option value="">全部帳戶</option></select>
+        <select id="categoryFilter" onchange="renderRows()"><!--CATEGORY_OPTIONS--></select>
+        <select id="directionFilter" onchange="renderRows()">
+          <option value="">全部類型</option>
+          <option value="expense">支出</option>
+          <option value="income">收入／加值</option>
+          <option value="zero">零值交易</option>
+          <option value="transfer">內部互轉</option>
+        </select>
+        <input id="dateFromFilter" type="date" onchange="renderRows()" title="起始日期" />
+        <input id="dateToFilter" type="date" onchange="renderRows()" title="結束日期" />
+        <label class="toggle-wrap">
+          <input id="mergeTripsToggle" type="checkbox" checked onchange="renderRows()" />
+          <span>合併進出站</span>
+        </label>
+        <button type="button" class="mini-btn" onclick="resetTxFilters()">清除篩選</button>
+        <button id="undoTripBtn" type="button" class="mini-btn" onclick="handleUndoTrip()" hidden>↩ 復原連結</button>
+      </div>
+
+      <div id="linkBanner" class="link-banner" hidden>
+        <span id="linkBannerText"></span>
+        <button type="button" class="mini-btn" onclick="cancelLinkSelection()">取消選取</button>
+      </div>
+      <div id="tripToast" class="trip-toast" hidden>
+        <span id="tripToastText"></span>
+        <button id="tripToastUndoBtn" type="button" class="mini-btn" onclick="handleUndoTrip()" hidden>復原</button>
+      </div>
+
+      <div class="table-scroll">
+        <table class="tx-table tx-two-row-table">
+          <thead>
+            <tr>
+              <th>交易時間</th>
+              <th class="center">分類</th>
+              <th>交易類別</th>
+              <th>交易對象</th>
+              <th>備註／附言</th>
+              <th class="right">交易金額</th>
+            </tr>
+          </thead>
+          <tbody id="txBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 原始紀錄 (/raw) -->
+  <section id="view-raw" class="page-view" hidden>
+    <div class="section-head">
+      <div>
+        <h1 class="page-title">原始</h1>
+        <div class="page-sub">永久保留之原始同步紀錄，每筆皆顯示同步時間與唯一代碼／序號</div>
+      </div>
+      <div id="rawSummaryBar" class="summary-chips"></div>
+    </div>
+
+    <div class="card">
+      <div class="multi-filter-bar">
+        <input id="rawSearchInput" type="search" placeholder="搜尋序號、唯一代碼、原始摘要、場所..." oninput="renderRawPage()" />
+        <select id="rawInstFilter" onchange="renderRawPage()"><option value="">全部機構</option></select>
+        <select id="rawAccountFilter" onchange="renderRawPage()"><option value="">全部帳戶</option></select>
+      </div>
+      <div class="table-scroll">
+        <table class="tx-table raw-table">
+          <thead>
+            <tr>
+              <th>唯一代碼 / 序號</th>
+              <th>同步時間</th>
+              <th>交易時間</th>
+              <th>來源機構</th>
+              <th>帳戶別</th>
+              <th>原始類別</th>
+              <th>原始摘要</th>
+              <th class="right">金額</th>
+              <th class="right">餘額</th>
+            </tr>
+          </thead>
+          <tbody id="rawPageBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 規則管理 (/rules) -->
+  <section id="view-rules" class="page-view" hidden>
+    <div class="section-head">
+      <div>
+        <h1 class="page-title">規則管理</h1>
+        <div class="page-sub">內建 Python 規則不可刪除或修改，僅可停用／啟用；使用者自訂規則可新增、修改、停用與刪除</div>
+      </div>
+      <div id="rulesSummaryBar" class="summary-chips"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <h2 id="ruleFormTitle">新增使用者自訂規則</h2>
+      <div class="rule-form-row">
+        <input id="customRuleKeyword" type="text" placeholder="關鍵字（例如：全家、某商店名稱）" />
+        <select id="customRuleCategory"></select>
+        <input id="customRulePriority" type="number" min="1" max="999" value="15" style="width:110px;" title="優先順序（數字越小越優先）" />
+        <button type="button" onclick="previewPendingCustomRule()">預覽影響</button>
+        <button id="customRuleSubmitBtn" type="button" class="primary" onclick="submitCustomRule()">新增規則</button>
+        <button id="customRuleCancelBtn" type="button" onclick="cancelCustomRuleEdit()" hidden>取消編輯</button>
+      </div>
+      <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button type="button" class="mini-btn" onclick="previewCurrentRules()">預覽目前所有規則影響</button>
+        <button type="button" class="mini-btn" onclick="applyRulesToPast()">立即套用至所有過往交易</button>
+        <span class="muted" style="font-size:12px;">未來同步之新交易將自動套用目前啟用中的規則；已手動指定分類的交易不會被覆蓋。</span>
+      </div>
+      <div id="ruleFormError" class="form-error" style="margin-top:8px;" hidden></div>
+      <div id="ruleToast" class="trip-toast" style="margin-top:8px;" hidden></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="table-toolbar">
+        <h2 style="margin:0;">使用者自訂規則</h2>
+        <span class="muted" style="font-size:12.5px;">可新增、修改、停用或刪除</span>
+      </div>
+      <div class="table-scroll" style="max-height:360px;">
+        <table class="tx-table" style="min-width:680px;">
+          <thead>
+            <tr>
+              <th>關鍵字</th>
+              <th>套用分類</th>
+              <th class="center">優先順序</th>
+              <th class="center">狀態</th>
+              <th>更新時間</th>
+              <th class="center">操作</th>
+            </tr>
+          </thead>
+          <tbody id="customRulesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-toolbar">
+        <h2 style="margin:0;">Python 內建規則（唯讀保護）</h2>
+        <div class="filters">
+          <input id="ruleSearchInput" type="search" placeholder="搜尋內建關鍵字或分類..." oninput="renderRulesPage()" />
+          <select id="ruleStateFilter" onchange="renderRulesPage()">
+            <option value="">全部狀態</option>
+            <option value="enabled">僅啟用中</option>
+            <option value="disabled">僅已停用</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-scroll" style="max-height:480px;">
+        <table class="tx-table" style="min-width:680px;">
+          <thead>
+            <tr>
+              <th>關鍵字</th>
+              <th>套用分類</th>
+              <th class="center">優先順序</th>
+              <th class="center">來源</th>
+              <th class="center">狀態</th>
+              <th class="center">操作</th>
+            </tr>
+          </thead>
+          <tbody id="builtinRulesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="bankAliasPanel" class="card" style="margin-top:16px;">
+      <div class="table-toolbar" style="margin-bottom:8px;">
+        <div class="toolbar-title">
+          <h2 style="margin:0;">代碼與名稱對照管理</h2>
+          <span class="muted" style="font-size:12px;">分行局號與銀行帳號存於資料庫；YouBike 與商家／分店代碼存於 data/code_map.json（免改程式碼、方便備份）</span>
+        </div>
+      </div>
+      <div class="sub-tabs" role="tablist" aria-label="代碼命名分類" style="margin-bottom:12px;">
+        <button type="button" class="sub-tab active" data-naming-tab="branch" onclick="switchNamingTab('branch')">分行（局號）命名</button>
+        <button type="button" class="sub-tab" data-naming-tab="account" onclick="switchNamingTab('account')">銀行帳號命名</button>
+        <button type="button" class="sub-tab" data-naming-tab="youbike" onclick="switchNamingTab('youbike')">YouBike 站點命名</button>
+        <button type="button" class="sub-tab" data-naming-tab="merchant" onclick="switchNamingTab('merchant')">商家／分店代碼命名</button>
+      </div>
+
+      <!-- Tab 1: 分行（局號）命名 -->
+      <div id="namingTabBranch">
+        <div class="rule-form-row" style="margin-bottom:10px;">
+          <input id="branchAliasBankCode" type="text" list="bankCodeDatalist" placeholder="銀行代碼（例 700）" style="width:150px;" />
+          <input id="branchAliasPattern" type="text" placeholder="局號／分行代碼（例 003119）" style="min-width:190px;" />
+          <input id="branchAliasName" type="text" placeholder="分行／郵局名稱" style="min-width:180px;" />
+          <input id="branchAliasNote" type="text" placeholder="備註（選填）" style="min-width:140px;" />
+          <button type="button" class="primary" onclick="saveBankCounterpartyAlias('branch')">儲存局號命名</button>
+        </div>
+        <div id="branchAliasError" class="form-error" style="margin-bottom:8px;" hidden></div>
+        <div class="table-scroll" style="max-height:320px;">
+          <table class="tx-table" style="min-width:600px;">
+            <thead><tr><th>銀行代碼</th><th>局號／分行代碼</th><th>顯示名稱</th><th>備註</th><th class="center">操作</th></tr></thead>
+            <tbody id="branchAliasBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 2: 銀行帳號命名 -->
+      <div id="namingTabAccount" hidden>
+        <div class="rule-form-row" style="margin-bottom:10px;">
+          <input id="bankAliasBankCode" type="text" list="bankCodeDatalist" placeholder="銀行代碼（留空不限）" style="width:160px;" />
+          <input id="bankAliasPattern" type="text" placeholder="帳號或模糊樣式（例 0035*****03484）" style="min-width:220px;" />
+          <input id="bankAliasName" type="text" placeholder="對方戶名／顯示名稱" style="min-width:160px;" />
+          <input id="bankAliasNote" type="text" placeholder="備註（選填）" style="min-width:140px;" />
+          <button type="button" class="primary" onclick="saveBankCounterpartyAlias('account')">儲存帳號命名</button>
+        </div>
+        <div id="bankAliasError" class="form-error" style="margin-bottom:8px;" hidden></div>
+        <div class="table-scroll" style="max-height:320px;">
+          <table class="tx-table" style="min-width:640px;">
+            <thead><tr><th>銀行代碼</th><th>帳號／模糊樣式</th><th>對方戶名</th><th>備註</th><th class="center">操作</th></tr></thead>
+            <tbody id="bankAliasBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: YouBike 站點命名 -->
+      <div id="namingTabYoubike" hidden>
+        <div class="rule-form-row" style="margin-bottom:10px;">
+          <input id="youbikeCodeInput" type="text" placeholder="站點代碼（例 5XF4）" style="width:150px;" />
+          <input id="youbikeNameInput" type="text" placeholder="站點中文名稱（例 大學長榮）" style="min-width:220px;" />
+          <button type="button" class="primary" onclick="saveCodeMapForm('YOUBIKE', 'youbikeCodeInput', 'youbikeNameInput')">儲存站點</button>
+        </div>
+        <div id="youbikeCodeError" class="form-error" style="margin-bottom:8px;" hidden></div>
+        <div class="table-scroll" style="max-height:320px;">
+          <table class="tx-table" style="min-width:520px;">
+            <thead><tr><th>站點代碼</th><th>站點名稱</th><th class="center">操作</th></tr></thead>
+            <tbody id="youbikeCodeBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 4: 商家／分店代碼命名 -->
+      <div id="namingTabMerchant" hidden>
+        <div class="rule-form-row" style="margin-bottom:10px;">
+          <select id="merchantCodeNsSelect" style="width:150px;">
+            <option value="MCDONALDS">麥當勞 (MCDONALDS)</option>
+            <option value="BUS">客運站點 (BUS)</option>
+            <option value="CONVENIENCE">超商簡稱 (CONVENIENCE)</option>
+          </select>
+          <input id="merchantCodeInput" type="text" placeholder="代碼或簡稱（例 MOP-02）" style="width:180px;" />
+          <input id="merchantNameInput" type="text" placeholder="完整中文名稱" style="min-width:220px;" />
+          <button type="button" class="primary" onclick="saveMerchantCodeForm()">儲存代碼</button>
+        </div>
+        <div id="merchantCodeError" class="form-error" style="margin-bottom:8px;" hidden></div>
+        <div class="table-scroll" style="max-height:320px;">
+          <table class="tx-table" style="min-width:560px;">
+            <thead><tr><th>類型</th><th>代碼／簡稱</th><th>顯示名稱</th><th class="center">操作</th></tr></thead>
+            <tbody id="merchantCodeBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. 憑證管理 (/vault) -->
+  <section id="view-vault" class="page-view" hidden>
+    <div class="vault-frame-wrap">
+      <iframe id="vaultAppFrame" class="vault-frame" src="/vault-app" title="憑證保險箱管理"></iframe>
+    </div>
+  </section>
+</main>
+
+<!-- 單一明細檢視 Modal -->
+<div id="detailModal" class="modal-backdrop" hidden>
+  <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="modal-header">
+      <h3 id="detailModalTitle">單筆交易明細</h3>
+      <button type="button" class="icon-btn" onclick="closeDetailModal()">✕</button>
+    </div>
+    <div id="detailModalBody" class="modal-body"></div>
+    <div class="modal-footer">
+      <button id="detailOpenEditBtn" type="button">編輯此筆</button>
+      <button id="detailOpenRawBtn" type="button">原始紀錄</button>
+      <button type="button" class="primary" onclick="closeDetailModal()">關閉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 規則影響預覽 Modal -->
+<div id="rulePreviewModal" class="modal-backdrop" hidden>
+  <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="rulePreviewTitle">
+    <div class="modal-header">
+      <h3 id="rulePreviewTitle">規則套用影響預覽</h3>
+      <button type="button" class="icon-btn" onclick="closeRulePreviewModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="rulePreviewSummary" class="summary-chips" style="margin-bottom:12px;"></div>
+      <div id="rulePreviewNote" class="muted" style="font-size:12.5px; margin-bottom:10px;"></div>
+      <div class="table-scroll" style="max-height:380px;">
+        <table class="sub-table">
+          <thead>
+            <tr>
+              <th>交易時間</th>
+              <th>商店／原始摘要</th>
+              <th class="right">金額</th>
+              <th>原分類</th>
+              <th>新分類</th>
+            </tr>
+          </thead>
+          <tbody id="rulePreviewBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="closeRulePreviewModal()">關閉</button>
+      <button id="rulePreviewApplyBtn" type="button" class="primary" onclick="applyRulesToPast()">套用至所有過往交易</button>
+    </div>
+  </div>
+</div>
+
+<!-- 分類式編輯 Modal（金額、餘額與原始摘要皆鎖定唯讀） -->
+<div id="editModal" class="modal-backdrop" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-header">
+      <h3 id="editModalTitle">編輯交易內容</h3>
+      <button type="button" class="icon-btn" onclick="closeEditModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="editTypeHint" class="modal-note"></p>
+      <div class="readonly-grid">
+        <div><span class="field-label">交易時間</span><div id="editReadonlyTime" class="readonly-val"></div></div>
+        <div><span class="field-label">金額（鎖定）</span><div id="editReadonlyAmount" class="readonly-val"></div></div>
+        <div><span class="field-label">交易後餘額（鎖定）</span><div id="editReadonlyBalance" class="readonly-val"></div></div>
+      </div>
+      <div class="readonly-box">
+        <span class="field-label">原始摘要（唯讀檢視，不可直接編輯）</span>
+        <div id="editReadonlySummary" class="readonly-text"></div>
+      </div>
+      <div id="editDynamicFields" class="dynamic-fields"></div>
+      <label class="form-field">
+        <span>交易類別</span>
+        <input id="editTxTypeInput" type="text" />
+      </label>
+      <label class="form-field">
+        <span>消費分類</span>
+        <select id="editCategoryInput"></select>
+      </label>
+      <label class="form-field">
+        <span>個人備註（獨立於商家與分店／路線）</span>
+        <input id="editUserNoteInput" type="text" placeholder="例如：訪友、贈禮給小明、出差報帳" />
+      </label>
+      <div id="editError" class="form-error" hidden></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" onclick="closeEditModal()">取消</button>
+      <button type="button" class="primary" onclick="saveEdit()">儲存變更</button>
+    </div>
+  </div>
+</div>
+
+<!-- 原始同步紀錄與編輯歷程 Modal -->
+<div id="rawModal" class="modal-backdrop" hidden>
+  <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="rawModalTitle">
+    <div class="modal-header">
+      <h3 id="rawModalTitle">原始同步紀錄與編輯歷程</h3>
+      <button type="button" class="icon-btn" onclick="closeRawModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="rawTripBanner" class="alert info" hidden></div>
+      <h4>原始同步資料（永久保留）</h4>
+      <div id="rawSnapshotsContainer"></div>
+      <h4 style="margin-top:16px;">手動編輯歷程</h4>
+      <div id="editHistoryContainer"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="primary" onclick="closeRawModal()">關閉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 銀行交易明細 Modal（僅可編輯個人備註） -->
+<div id="bankTxDetailModal" class="modal-backdrop" hidden>
+  <div class="modal-card" style="width:min(760px, 100%);">
+    <div class="modal-header">
+      <h3 style="margin:0; font-size:17px;">銀行交易明細</h3>
+      <button type="button" class="mini-btn" onclick="closeBankTxDetailModal()">關閉</button>
+    </div>
+    <div id="bankTxDetailBody" class="modal-body" style="font-size:13.5px; line-height:1.6;"></div>
+    <div style="padding:0 20px 12px;">
+      <label for="bankTxUserNoteInput" style="display:block; font-size:12.5px; color:#475569; margin-bottom:4px; font-weight:600;">個人備註（顯示於明細備註欄下方小灰字）</label>
+      <div style="display:flex; gap:8px;">
+        <input id="bankTxUserNoteInput" type="text" placeholder="輸入個人備註…" style="flex:1; padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+        <button type="button" class="primary" onclick="saveBankTxUserNote()">儲存備註</button>
+      </div>
+    </div>
+    <div id="bankInlineAliasBox" style="padding:0 20px 12px;" hidden>
+      <div style="border:1px solid #cbd5e1; background:#f8fafc; border-radius:8px; padding:10px 12px;">
+        <div style="font-size:12.5px; color:#334155; font-weight:600; margin-bottom:6px;">原頁命名帳號／局號（儲存後留在目前頁面）</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <input id="inlineAliasBankCode" type="text" list="bankCodeDatalist" placeholder="銀行代碼" style="width:92px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px;">
+          <input id="inlineAliasPattern" type="text" placeholder="帳號或局號" style="width:170px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px;" class="acct-mono">
+          <input id="inlineAliasName" type="text" placeholder="對方戶名／分行名稱" style="flex:1; min-width:140px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px;">
+          <input id="inlineAliasNote" type="text" placeholder="備註（選填）" style="width:110px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px;">
+          <button type="button" class="primary" onclick="saveInlineBankAlias()">儲存命名</button>
+        </div>
+        <div id="inlineAliasStatus" style="font-size:12px; margin-top:6px; color:#15803d;" hidden></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="bankTxDetailEditBtn" type="button" onclick="openEditFromBankDetailModal()">編輯</button>
+      <button id="bankTxDetailAliasBtn" type="button" onclick="toggleInlineBankAliasForm()">命名帳號／局號</button>
+      <button type="button" onclick="closeBankTxDetailModal()">關閉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 共用銀行代碼與名稱搜尋清單（由 config/banks.json 動態產生） -->
+<datalist id="bankCodeDatalist"></datalist>
+<datalist id="bankNameDatalist"></datalist>
+
+<!-- 銀行交易全欄位編輯 Modal（各欄位附復原按鈕） -->
+<div id="bankTxEditModal" class="modal-backdrop" hidden>
+  <div class="modal-card" style="width:min(760px, 100%); max-height:90vh; overflow:auto;">
+    <div class="modal-header">
+      <h3 id="bankTxEditTitle" style="margin:0; font-size:17px;">編輯銀行交易</h3>
+      <button type="button" class="mini-btn" onclick="closeBankTxEditModal()">關閉</button>
+    </div>
+    <div class="modal-body">
+      <div id="bankTxEditFields" style="display:grid; grid-template-columns:1fr; gap:10px;"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="primary" onclick="saveBankTxEdit()">儲存變更</button>
+      <button type="button" onclick="closeBankTxEditModal()">取消</button>
+    </div>
+  </div>
+</div>
+
+<script id="dashboard-data" type="application/json">{"transactions":[],"merged_transactions":[],"all_categories":[],"uncategorized_label":"","editable":false,"csrf_token":""}</script>
+<script id="dashboard-script">/*DASHBOARD_JS*/</script>
+</body>
+</html>

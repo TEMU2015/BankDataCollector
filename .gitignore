@@ -1,0 +1,12 @@
+*__pycache__
+.env
+.venv
+.vscode
+*.code-workspace
+*.pyc
+captcha.png
+data/
+output/
+HANDOFF.md
+shioaji.log
+chromedriver-win64/

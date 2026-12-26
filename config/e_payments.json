@@ -1,0 +1,187 @@
+{
+  "description": "台灣電子支付機構（387-397 專營電支與 808 玉山銀行兼營電支）對照表與關鍵字／別稱清單，供銀行交易明細與未來信用卡帳單辨識使用。",
+  "updated_at": "2026-12-26",
+  "providers": [
+    {
+      "code": "387",
+      "name": "連加電子支付股份有限公司",
+      "short_name": "LINE Pay Money",
+      "service_type": "specialized",
+      "status": "active",
+      "note": "與一卡通分家後獨立為專營電子支付機構（跨行代號 387）。",
+      "keywords": [
+        "連加電子支付",
+        "連加支付",
+        "連支",
+        "連支EPI",
+        "LINE Pay Money",
+        "LINEPAYMONEY",
+        "LINE Pay電支"
+      ]
+    },
+    {
+      "code": "388",
+      "name": "全盈支付金融科技股份有限公司",
+      "short_name": "全盈+PAY",
+      "service_type": "specialized",
+      "status": "active",
+      "keywords": [
+        "全盈支付",
+        "全盈+PAY",
+        "全盈＋PAY",
+        "全盈",
+        "pluspay",
+        "+PAY"
+      ]
+    },
+    {
+      "code": "389",
+      "name": "全支付電子支付股份有限公司",
+      "short_name": "全支付",
+      "service_type": "specialized",
+      "status": "active",
+      "keywords": [
+        "全支付",
+        "PXPay Plus",
+        "PXPAYPLUS",
+        "pxpay+",
+        "PXPay+"
+      ]
+    },
+    {
+      "code": "390",
+      "name": "悠遊卡股份有限公司",
+      "short_name": "悠遊付",
+      "service_type": "specialized",
+      "status": "active",
+      "keywords": [
+        "悠遊付",
+        "EasyWallet",
+        "Easy Wallet",
+        "EasyCard Pay"
+      ]
+    },
+    {
+      "code": "391",
+      "name": "一卡通票證股份有限公司",
+      "short_name": "iPASS MONEY",
+      "service_type": "specialized",
+      "status": "active",
+      "note": "已與 LINE Pay Money（387 連加電子支付）分家，僅保留 iPASS MONEY 相關關鍵字。",
+      "keywords": [
+        "一卡通MONEY",
+        "一卡通 MONEY",
+        "iPASS MONEY",
+        "iPASSMONEY",
+        "一卡通"
+      ]
+    },
+    {
+      "code": "392",
+      "name": "愛金卡股份有限公司",
+      "short_name": "icash Pay",
+      "service_type": "specialized",
+      "status": "active",
+      "keywords": [
+        "愛金卡",
+        "ICP",
+        "icash Pay",
+        "icashPay",
+        "ICASHPAY",
+        "愛金付"
+      ]
+    },
+    {
+      "code": "393",
+      "name": "遠鑫電子票證股份有限公司",
+      "short_name": "遠鑫",
+      "service_type": "specialized",
+      "status": "inactive",
+      "note": "已於 2023 年解散，僅保留歷史對帳比對用。",
+      "keywords": [
+        "遠鑫",
+        "HAPPYCASH",
+        "HappyCash"
+      ]
+    },
+    {
+      "code": "394",
+      "name": "國際連股份有限公司",
+      "short_name": "國際連",
+      "service_type": "specialized",
+      "status": "inactive",
+      "note": "已於 2024 年 6 月停止電子支付業務，僅保留歷史對帳比對用。",
+      "keywords": [
+        "國際連",
+        "PChome國際連",
+        "PChome 國際連",
+        "interpay"
+      ]
+    },
+    {
+      "code": "395",
+      "name": "橘子支行動支付股份有限公司",
+      "short_name": "橘子支付",
+      "service_type": "specialized",
+      "status": "active",
+      "keywords": [
+        "橘子支",
+        "橘子支付",
+        "GAMA PAY",
+        "GAMAPAY",
+        "GamaPay",
+        "beanfun! Pay"
+      ]
+    },
+    {
+      "code": "396",
+      "name": "街口電子支付股份有限公司",
+      "short_name": "街口支付",
+      "service_type": "specialized",
+      "status": "active",
+      "keywords": [
+        "街口電子支付",
+        "街口電支",
+        "街口支付",
+        "街口",
+        "JKOPAY",
+        "JKO Pay",
+        "JKO"
+      ]
+    },
+    {
+      "code": "397",
+      "name": "歐付寶電子支付股份有限公司",
+      "short_name": "歐付寶",
+      "service_type": "specialized",
+      "status": "active",
+      "keywords": [
+        "歐付寶",
+        "O'Pay",
+        "OPay",
+        "O'PAY",
+        "allPay",
+        "ALLPAY"
+      ]
+    },
+    {
+      "code": "808",
+      "name": "玉山商業銀行股份有限公司（兼營電子支付）",
+      "short_name": "玉山電子支付",
+      "service_type": "bank_concurrent",
+      "status": "active",
+      "note": "玉山銀行兼營電子支付業務（非 388-397 專營代碼）。",
+      "keywords": [
+        "玉山電子支付",
+        "玉山電支",
+        "玉山Wallet",
+        "玉山 Wallet",
+        "玉山Pay",
+        "玉山行動銀行掃碼",
+        "ESUN E-Pay",
+        "ESUN Wallet",
+        "E.SUN PAY"
+      ]
+    }
+  ]
+}
