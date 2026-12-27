@@ -1,8 +1,8 @@
-# 資料庫結構與語意說明（Schema v4）
+# 資料庫結構與語意說明（Schema v6）
 
-> 最後更新：2026-12-26 16:05（UTC+8）
+> 最後更新：2026-12-27（UTC+8）
 
-本專案使用本機 SQLite 資料庫，透過內建 `PRAGMA user_version` 管理版本，目前最新版本為 **`SCHEMA_VERSION = 4`**。所有版本升級與重建表邏輯皆集中於 `core/migrations.py`，並於升級既有資料庫前自動呼叫 `backup_database(..., tag="before_migrate_v4")` 建立備份。
+本專案使用本機 SQLite 資料庫，透過內建 `PRAGMA user_version` 管理版本，目前最新版本為 **`SCHEMA_VERSION = 6`**。所有版本升級與重建表邏輯皆集中於 `core/migrations.py`，並於升級既有資料庫前自動呼叫 `backup_database(..., tag="before_migrate_vN")` 建立備份。
 
 ## 1. 關聯圖（ER Diagram）
 
@@ -43,7 +43,7 @@ erDiagram
 | 資料表 | 語意 | 主要鍵值與外鍵 |
 | :--- | :--- | :--- |
 | `institutions` | 金融機構主檔（銀行、郵局、證券、電子票證） | `PK(id)`、`UK(code)` |
-| `accounts` | 使用者帳戶（`alias` 僅供顯示，不作為同一性依據；`account_key_hash` 為 `機構代碼\|帳號全碼純數字` 之單向 SHA-256 指紋，不存明文） | `PK(id)`、`FK(institution_id -> institutions.id)`、`UK(institution_id, account_type, masked_no)`、部分唯一索引 `UNIQUE(institution_id, account_type, account_key_hash) WHERE account_key_hash IS NOT NULL` |
+| `accounts` | 使用者帳戶（`alias` 僅供顯示，不作為同一性依據；`account_key_hash` 為單向 SHA-256 指紋：空或 `TWD` 為 `SHA-256("{CODE}\|{digits}")`，非 `TWD` 為 `SHA-256("{CODE}\|{digits}\|{CURRENCY}")`；**完整帳號加密存於 `vault.db`，不存明文於 `accounts`**） | `PK(id)`、`FK(institution_id -> institutions.id)`、v6 **移除** `UK(institution_id, account_type, masked_no)`，改為部分唯一索引 `UNIQUE(institution_id, account_type, currency, account_key_hash) WHERE account_key_hash IS NOT NULL AND account_key_hash != ''` |
 | `account_display_order` | 總覽頁帳戶卡片排序 | `PK/FK(account_id -> accounts.id)` |
 | `sync_logs` | 每次同步的批次狀態與筆數紀錄 | `PK(id)`、`FK(account_id -> accounts.id)`（可為 NULL，例如整體失敗） |
 
@@ -61,7 +61,7 @@ erDiagram
 | 資料表 | 語意 | 主要鍵值與外鍵 |
 | :--- | :--- | :--- |
 | `bank_transactions` | 銀行／郵局交易明細（`dedup_hash` 僅由原始交易內容計算，v3 改為**單一帳戶內唯一**；v4 新增電子支付用 `actual_merchant` 與 `actual_branch` 欄位供登打實際消費店家與據點） | `PK(id)`、`UK(account_id, dedup_hash)`、`FK(account_id -> accounts.id)`、`FK(sync_log_id -> sync_logs.id) ON DELETE SET NULL` |
-| `bank_counterparty_aliases` | 全局對方戶名規則（依銀行代碼＋帳號萬用字元於顯示時動態比對） | `PK(id)`、`UK(bank_code, account_pattern)` |
+| `bank_counterparty_aliases` | 全局對方戶名與本人帳號規則（依銀行代碼＋帳號萬用字元於顯示時動態比對；v5 新增 `is_own_account`、`source_account_id`、`default_category`） | `PK(id)`、`UK(bank_code, account_pattern)` |
 
 ### 證券投資領域
 | 資料表 | 語意 | 主要鍵值與外鍵 |
@@ -80,11 +80,11 @@ erDiagram
 | `custom_category_rules` | 使用者自訂分類規則 | `PK(id)` |
 | `code_aliases` | 場站／門市代碼別名（`YOUBIKE`、`MCDONALDS`、`BUS`、`CONVENIENCE`），於顯示時動態解析 | `PK(namespace, code)` |
 
-> 舊版停用的 `category_rules` 表已於 **v3** 遷移中移除。
+> 舊版停用的 `category_rules` 表已於 **v3** 遷移中移除；**v5** 新增 `bank_counterparty_aliases` 本人帳戶欄位（`is_own_account`、`source_account_id`、`default_category`）；**v6** 重建 `accounts` 表移除 `UNIQUE(institution_id, account_type, masked_no)` 並改以 `(institution_id, account_type, currency, account_key_hash)` 建立部分唯一索引。
 
 ## 3. 明細頁面與資料表對應
 
-- **帳戶卡片總覽**：`accounts` JOIN `institutions`，順序依 `account_display_order`。
+- **帳戶卡片總覽**：`accounts` JOIN `institutions`（含 `institution_code`），順序依 `account_display_order`；解鎖 Vault 後由伺服器補入解密後的完整帳號明碼。
 - **電子票證明細**：`e_ticket_transactions` 原始列 → 套用 `code_aliases` 動態解析 → 再套用 `transaction_overrides`（優先權最高） → 配對 `trip_links`。
-- **銀行／郵局明細**：`bank_transactions` 原始列 → 套用 `bank_counterparty_aliases` 動態模糊比對戶名 → 顯示原列 `user_note` 與 `category`。
+- **銀行／郵局明細**：`bank_transactions` 原始列 → 透過 `bank_counterparty_aliases` 並自動併入已同步銀行 `accounts`（含解鎖後 Vault 完整帳號）動態模糊比對戶名（命中本人帳戶時標記 `counterparty_is_own_account = True` 並對未分類交易預設為「帳戶互轉」/`is_internal_transfer = 1`） → 顯示原列 `user_note` 與 `category`。
 - **證券投資明細**：`securities_positions` / `securities_settlements` / `securities_profit_loss` / `securities_trades` → 以 `code` 對應 `stock_name_map` 補齊股名。

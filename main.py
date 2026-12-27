@@ -36,7 +36,15 @@ _INST_DISPLAY_NAMES = {
     "sinopac_sec": "永豐金證券",
     "post_700": "中華郵政 (700)",
     "ktb_054": "京城銀行 (054)",
+    "skbank_103": "新光銀行 (103)",
 }
+
+
+def _active_db_path() -> Path:
+    """依目前正式／測試模式回傳實際使用的 SQLite 資料庫路徑。"""
+    from core.db import TEST_DB_PATH, is_test_mode
+
+    return TEST_DB_PATH if is_test_mode() else DEFAULT_DB_PATH
 
 
 def load_dotenv_file(dotenv_path: Path | None = None) -> None:
@@ -162,6 +170,8 @@ def load_sync_targets() -> list[dict[str, str]]:
                         "id_no": id_no,
                         "user_id": user_id,
                         "password": password,
+                        "vault": vault,
+                        "vault_key": key,
                     }
                 )
         for label in _list_vault_labels(vault, "054"):
@@ -176,6 +186,24 @@ def load_sync_targets() -> list[dict[str, str]]:
                         "id_no": id_no,
                         "user_id": user_id,
                         "password": password,
+                        "vault": vault,
+                        "vault_key": key,
+                    }
+                )
+        for label in _list_vault_labels(vault, "103"):
+            id_no = vault.get_secret("103", "id_no", key, account_label=label) or ""  # type: ignore[attr-defined]
+            user_id = vault.get_secret("103", "user_id", key, account_label=label) or ""  # type: ignore[attr-defined]
+            password = vault.get_secret("103", "password", key, account_label=label) or ""  # type: ignore[attr-defined]
+            if id_no and user_id and password:
+                targets.append(
+                    {
+                        "type": "skbank_103",
+                        "label": label,
+                        "id_no": id_no,
+                        "user_id": user_id,
+                        "password": password,
+                        "vault": vault,
+                        "vault_key": key,
                     }
                 )
 
@@ -239,7 +267,7 @@ def _run_sinopac_securities_target(target: dict[str, str]) -> None:
         from crawlers.sec_9a00_sinopac import SinopacSecuritiesSync
 
         res = SinopacSecuritiesSync(target["api_key"], target["secret_key"]).sync_to_db(
-            db_path=DEFAULT_DB_PATH,
+            db_path=_active_db_path(),
             account_label=label,
         )
         for item in res.get("synced_accounts", []):
@@ -252,7 +280,7 @@ def _run_sinopac_securities_target(target: dict[str, str]) -> None:
             print(f"略過帳號 {skip['masked_account_no']}：{skip['reason']}")
     except Exception as exc:
         print(f"同步 {inst_name} [{label}] 時發生錯誤: {exc}")
-        with get_connection(DEFAULT_DB_PATH) as conn:
+        with get_connection(_active_db_path()) as conn:
             log_sync(conn, None, inst_name, "failed", message=str(exc))
 
 
@@ -271,8 +299,10 @@ def _run_post_700_target(target: dict[str, str], driver: webdriver.Chrome | None
             driver=driver,
         )
         res = crawler.sync_to_db(
-            db_path=DEFAULT_DB_PATH,
+            db_path=_active_db_path(),
             account_label=label,
+            vault=target.get("vault"),
+            vault_key=target.get("vault_key"),
         )
         for acc in res.get("accounts", []):
             print(
@@ -281,7 +311,7 @@ def _run_post_700_target(target: dict[str, str], driver: webdriver.Chrome | None
             )
     except Exception as exc:
         print(f"同步 {inst_name} [{label}] 時發生錯誤: {exc}")
-        with get_connection(DEFAULT_DB_PATH) as conn:
+        with get_connection(_active_db_path()) as conn:
             log_sync(conn, None, inst_name, "failed", message=str(exc))
     finally:
         if crawler is not None:
@@ -302,13 +332,45 @@ def _run_ktb_054_target(target: dict[str, str], driver: webdriver.Chrome | None 
             id_no=target["id_no"],
             user_id=target["user_id"],
             password=target["password"],
-            db_path=DEFAULT_DB_PATH,
+            db_path=_active_db_path(),
             month_label=datetime.now().strftime("%Y/%m"),
+            vault=target.get("vault"),
+            vault_key=target.get("vault_key"),
+            vault_label=label,
         )
         print(f"完成：{res.get('message', '')}")
     except Exception as exc:
         print(f"同步 {inst_name} [{label}] 時發生錯誤: {exc}")
-        with get_connection(DEFAULT_DB_PATH) as conn:
+        with get_connection(_active_db_path()) as conn:
+            log_sync(conn, None, inst_name, "failed", message=str(exc))
+    finally:
+        if crawler is not None:
+            crawler.close()
+
+
+def _run_skbank_103_target(target: dict[str, str], driver: webdriver.Chrome | None = None) -> None:
+    label = target["label"]
+    inst_name = _INST_DISPLAY_NAMES["skbank_103"]
+    print(f"\n--- 開始同步 {inst_name} [{label}]（純查詢唯讀模式） ---")
+    crawler = None
+    try:
+        from crawlers.bank_103_skbank import SkbankCrawler
+
+        crawler = SkbankCrawler(driver=driver)
+        res = crawler.sync_to_db(
+            id_no=target["id_no"],
+            user_id=target["user_id"],
+            password=target["password"],
+            db_path=_active_db_path(),
+            manual_query=False,
+            vault=target.get("vault"),
+            vault_key=target.get("vault_key"),
+            vault_label=label,
+        )
+        print(f"完成：{res.get('message', '')}")
+    except Exception as exc:
+        print(f"同步 {inst_name} [{label}] 時發生錯誤: {exc}")
+        with get_connection(_active_db_path()) as conn:
             log_sync(conn, None, inst_name, "failed", message=str(exc))
     finally:
         if crawler is not None:
@@ -326,25 +388,25 @@ def _run_single_target(driver: webdriver.Chrome, target: dict[str, str]) -> None
     try:
         if target_type == "icash":
             crawler = IcashCrawler(driver, target["card_no"], target["id_no"])
-            with get_connection(DEFAULT_DB_PATH) as conn:
+            with get_connection(_active_db_path()) as conn:
                 account_id = ensure_icash_account(conn, crawler.masked_card_no, alias=alias)
         elif target_type == "easycard":
             crawler = EasyCardCrawler(driver, target["card_no"], target.get("birthday", ""))
-            with get_connection(DEFAULT_DB_PATH) as conn:
+            with get_connection(_active_db_path()) as conn:
                 account_id = ensure_easycard_account(conn, crawler.masked_card_no, alias=alias)
         else:
             crawler = IPassCrawler(driver, target["card_no"], target.get("id_last4", ""))
-            with get_connection(DEFAULT_DB_PATH) as conn:
+            with get_connection(_active_db_path()) as conn:
                 account_id = ensure_ipass_account(conn, crawler.masked_card_no, alias=alias)
 
         submitted = crawler.login()
         if not submitted:
-            with get_connection(DEFAULT_DB_PATH) as conn:
+            with get_connection(_active_db_path()) as conn:
                 log_sync(conn, account_id, inst_name, "failed", message="表單填寫或送出失敗")
             return
 
         records, latest_balance, _ = crawler.fetch_transactions()
-        with get_connection(DEFAULT_DB_PATH) as conn:
+        with get_connection(_active_db_path()) as conn:
             if records:
                 sync_log_id = log_sync(conn, account_id, inst_name, "running", message="寫入中")
                 inserted, skipped = insert_e_ticket_transactions(
@@ -373,15 +435,22 @@ def _run_single_target(driver: webdriver.Chrome, target: dict[str, str]) -> None
                 )
     except Exception as exc:
         print(f"同步 {inst_name} [{label}] 時發生錯誤: {exc}")
-        with get_connection(DEFAULT_DB_PATH) as conn:
+        with get_connection(_active_db_path()) as conn:
             log_sync(conn, account_id, inst_name, "failed", message=str(exc))
 
 
-def automated_sync() -> None:
-    """執行電子票證與永豐金證券（純帳務 API）同步並產生本機總覽報表。"""
+def automated_sync(*, test_mode: bool = False) -> None:
+    """執行電子票證、證券與銀行同步並產生本機總覽報表（支援測試資料庫模式）。"""
+    from core.db import enable_test_mode
+
+    if test_mode:
+        enable_test_mode()
+    db_path = _active_db_path()
+    if test_mode:
+        print(f"[TEST MODE] 目前使用測試資料庫：{db_path}（不會異動正式資料）")
     print("--- 開始執行帳戶查詢與同步程序 ---")
     load_dotenv_file()
-    init_db(DEFAULT_DB_PATH)
+    init_db(db_path)
 
     try:
         all_targets = load_sync_targets()
@@ -396,13 +465,16 @@ def automated_sync() -> None:
     api_targets = [t for t in selected if t["type"] == "sinopac_sec"]
     post_targets = [t for t in selected if t["type"] == "post_700"]
     ktb_targets = [t for t in selected if t["type"] == "ktb_054"]
-    browser_targets = [t for t in selected if t["type"] not in ("sinopac_sec", "post_700", "ktb_054")]
+    skbank_targets = [t for t in selected if t["type"] == "skbank_103"]
+    browser_targets = [
+        t for t in selected if t["type"] not in ("sinopac_sec", "post_700", "ktb_054", "skbank_103")
+    ]
 
     for target in api_targets:
         _run_sinopac_securities_target(target)
 
     driver: webdriver.Chrome | None = None
-    has_browser_work = bool(post_targets or ktb_targets or browser_targets)
+    has_browser_work = bool(post_targets or ktb_targets or skbank_targets or browser_targets)
     if has_browser_work:
         try:
             driver_path = os.environ.get(DRIVER_PATH_ENV) or None
@@ -417,6 +489,7 @@ def automated_sync() -> None:
             tab_jobs: list[tuple[str, dict[str, str]]] = (
                 [("post_700", t) for t in post_targets]
                 + [("ktb_054", t) for t in ktb_targets]
+                + [("skbank_103", t) for t in skbank_targets]
                 + [("browser", t) for t in browser_targets]
             )
             for idx, (job_kind, target) in enumerate(tab_jobs):
@@ -438,15 +511,22 @@ def automated_sync() -> None:
                     _run_post_700_target(target, driver=driver)
                 elif job_kind == "ktb_054":
                     _run_ktb_054_target(target, driver=driver)
+                elif job_kind == "skbank_103":
+                    _run_skbank_103_target(target, driver=driver)
                 else:
                     _run_single_target(driver, target)
             # 所有目標同步完成後立即關閉共用瀏覽器，不持續保留分頁
             driver.quit()
             driver = None
 
+        report_output = (
+            DEFAULT_REPORT_PATH.with_stem(f"{DEFAULT_REPORT_PATH.stem}_test")
+            if test_mode
+            else DEFAULT_REPORT_PATH
+        )
         report_path = generate_report(
-            db_path=DEFAULT_DB_PATH,
-            output_path=DEFAULT_REPORT_PATH,
+            db_path=db_path,
+            output_path=report_output,
             open_browser=True,
         )
         print(f"\n已產生並開啟同步結果總覽：{report_path.resolve()}")
@@ -476,17 +556,22 @@ if __name__ == "__main__":
         start_web_server(test_mode=True)
     elif "--web" in args:
         start_web_server(test_mode=False)
+    elif "--sync-test" in args or "--test" in args:
+        automated_sync(test_mode=True)
     elif "--sync" in args:
-        automated_sync()
+        automated_sync(test_mode=False)
     else:
         print("\nBankDataCollector 主選單")
-        print("  1. 執行帳戶同步（電子票證 / 永豐金證券 / 中華郵政 / 京城銀行）")
-        print("  2. 啟動網頁儀表板（正式 127.0.0.1:8766）")
-        print("  3. 啟動網頁儀表板（測試 127.0.0.1:8767）")
+        print("  1. 執行帳戶同步（正式 data/bank_collector.db）")
+        print("  2. 執行帳戶同步（測試 data/bank_collector_test.db）")
+        print("  3. 啟動網頁儀表板（正式 127.0.0.1:8766）")
+        print("  4. 啟動網頁儀表板（測試 127.0.0.1:8767）")
         choice = input("請選擇功能（直接按 Enter 預設 1）：").strip()
         if choice == "2":
-            start_web_server(test_mode=False)
+            automated_sync(test_mode=True)
         elif choice == "3":
+            start_web_server(test_mode=False)
+        elif choice == "4":
             start_web_server(test_mode=True)
         else:
-            automated_sync()
+            automated_sync(test_mode=False)

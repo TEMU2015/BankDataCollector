@@ -12,7 +12,7 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 6
 
 MigrationFn = Callable[[sqlite3.Connection], None]
 
@@ -48,7 +48,7 @@ def _create_all_indexes(conn: sqlite3.Connection) -> None:
         """
         CREATE INDEX IF NOT EXISTS idx_accounts_key_hash ON accounts (institution_id, account_type, account_key_hash);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_key_hash_unique
-            ON accounts (institution_id, account_type, account_key_hash)
+            ON accounts (institution_id, account_type, currency, account_key_hash)
             WHERE account_key_hash IS NOT NULL AND account_key_hash != '';
         CREATE INDEX IF NOT EXISTS idx_etx_account_dt ON e_ticket_transactions (account_id, tx_datetime DESC);
         CREATE INDEX IF NOT EXISTS idx_etx_sync_log ON e_ticket_transactions (sync_log_id);
@@ -391,11 +391,69 @@ def _migrate_v4_bank_actual_merchant_fields(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE bank_transactions ADD COLUMN actual_branch TEXT NOT NULL DEFAULT ''")
 
 
+def _migrate_v5_own_accounts(conn: sqlite3.Connection) -> None:
+    """v5：銀行帳號命名表新增本人帳號旗標、來源帳戶與預設交易類別欄位。"""
+    if not _table_exists(conn, "bank_counterparty_aliases"):
+        return
+    cols = _table_columns(conn, "bank_counterparty_aliases")
+    if "is_own_account" not in cols:
+        conn.execute("ALTER TABLE bank_counterparty_aliases ADD COLUMN is_own_account INTEGER NOT NULL DEFAULT 0")
+    if "source_account_id" not in cols:
+        conn.execute("ALTER TABLE bank_counterparty_aliases ADD COLUMN source_account_id INTEGER")
+    if "default_category" not in cols:
+        conn.execute("ALTER TABLE bank_counterparty_aliases ADD COLUMN default_category TEXT NOT NULL DEFAULT ''")
+
+
+def _migrate_v6_account_unique_by_hash(conn: sqlite3.Connection) -> None:
+    """v6：移除 accounts 的 UNIQUE(institution_id, account_type, masked_no)，改以 (institution_id, account_type, currency, account_key_hash) 防撞號。"""
+    if not _table_exists(conn, "accounts"):
+        return
+    prev_fk = conn.execute("PRAGMA foreign_keys").fetchone()[0]
+    if prev_fk:
+        conn.execute("PRAGMA foreign_keys = OFF;")
+    try:
+        cols = (
+            "id", "institution_id", "account_type", "currency", "alias",
+            "masked_no", "account_key_hash", "last_balance", "last_synced_at",
+        )
+        _rebuild_table(
+            conn,
+            "accounts",
+            """
+            CREATE TABLE accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                institution_id INTEGER NOT NULL,
+                account_type TEXT NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'TWD',
+                alias TEXT NOT NULL,
+                masked_no TEXT NOT NULL,
+                account_key_hash TEXT,
+                last_balance TEXT,
+                last_synced_at TEXT,
+                FOREIGN KEY (institution_id) REFERENCES institutions(id)
+            )
+            """,
+            cols,
+            cols,
+        )
+        conn.execute("DROP INDEX IF EXISTS idx_accounts_key_hash_unique")
+        _create_all_indexes(conn)
+        fk_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if fk_errors:
+            sample = ", ".join(f"{r[0]}(rowid={r[1]})->{r[2]}" for r in fk_errors[:5])
+            raise RuntimeError(f"v6 外鍵完整性驗證失敗（共 {len(fk_errors)} 筆）：{sample}")
+    finally:
+        if prev_fk:
+            conn.execute("PRAGMA foreign_keys = ON;")
+
+
 MIGRATIONS: tuple[tuple[int, str, MigrationFn], ...] = (
     (1, "legacy columns and sync_log_id", _migrate_v1_legacy_columns),
     (2, "accounts.account_key_hash and query indexes", _migrate_v2_account_key_hash_and_indexes),
     (3, "rebuild tables with sync_log_id FKs, per-account bank dedup_hash unique, drop category_rules", _migrate_v3_rebuild_fks_and_constraints),
     (4, "add actual_merchant and actual_branch to bank_transactions", _migrate_v4_bank_actual_merchant_fields),
+    (5, "add own account fields to bank_counterparty_aliases", _migrate_v5_own_accounts),
+    (6, "replace accounts masked_no unique with currency+account_key_hash unique", _migrate_v6_account_unique_by_hash),
 )
 
 

@@ -70,6 +70,7 @@ function getInstColorKey(instName) {
   const s = String(instName || "");
   if (/郵政|郵局/.test(s)) return "post";
   if (/京城|KTB/i.test(s)) return "ktb";
+  if (/新光|SKBANK/i.test(s)) return "skbank";
   if (/一卡通|iPASS/i.test(s)) return "ipass";
   if (/悠遊|EasyCard/i.test(s)) return "easycard";
   if (/愛金|icash/i.test(s)) return "icash";
@@ -1176,7 +1177,9 @@ function renderAccountsCards(containerId, options = {}) {
       <div class="account-group-head">
         <h2 class="account-group-title">${esc(gName)} <span class="account-group-count">${items.length}</span></h2>
       </div>
-      ${instHtml}
+      <div class="account-inst-grid">
+        ${instHtml}
+      </div>
     </div>`;
   }
   container.innerHTML = html || '<div class="empty-row">尚無已匯入的帳戶</div>';
@@ -1365,8 +1368,8 @@ async function syncSecuritiesFromUI() {
 let currentBankModalTx = null;
 
 function toggleBankAliasPanel(forceOpen) {
-  if (ACTIVE_PAGE !== "rules") {
-    ACTIVE_PAGE = "rules";
+  if (ACTIVE_PAGE !== "naming") {
+    ACTIVE_PAGE = "naming";
     switchPageView();
   }
   const panel = document.getElementById("bankAliasPanel");
@@ -1393,6 +1396,7 @@ function switchNamingTab(tabName) {
   const map = {
     branch: "namingTabBranch",
     account: "namingTabAccount",
+    own: "namingTabOwn",
     youbike: "namingTabYoubike",
     merchant: "namingTabMerchant",
   };
@@ -1401,6 +1405,9 @@ function switchNamingTab(tabName) {
     if (el) el.hidden = k !== ACTIVE_NAMING_TAB;
   }
   renderBankAliases();
+  if (ACTIVE_NAMING_TAB === "own") {
+    loadAndRenderOwnAccounts();
+  }
 }
 
 function renderBankAliases() {
@@ -1409,11 +1416,11 @@ function renderBankAliases() {
   const branchAliases = aliases.filter(a => isBranchPattern(a.account_pattern));
   const accountAliases = aliases.filter(a => !isBranchPattern(a.account_pattern));
 
-  const renderRowsTo = (elId, list, emptyMsg) => {
-    const body = document.getElementById(elId);
+  const renderBranchRows = (list) => {
+    const body = document.getElementById("branchAliasBody");
     if (!body) return;
     if (!list.length) {
-      body.innerHTML = `<tr><td colspan="5" class="empty-row">${esc(emptyMsg)}</td></tr>`;
+      body.innerHTML = '<tr><td colspan="5" class="empty-row">尚未設定任何分行／郵局局號命名</td></tr>';
       return;
     }
     body.innerHTML = list.map(a => `
@@ -1430,9 +1437,80 @@ function renderBankAliases() {
     `).join("");
   };
 
-  renderRowsTo("branchAliasBody", branchAliases, "尚未設定任何分行／郵局局號命名");
-  renderRowsTo("bankAliasBody", accountAliases, "尚未設定任何銀行帳號命名");
+  const renderAccountRows = (list) => {
+    const body = document.getElementById("bankAliasBody");
+    if (!body) return;
+    if (!list.length) {
+      body.innerHTML = '<tr><td colspan="7" class="empty-row">尚未設定任何銀行帳號命名</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(a => {
+      const isOwn = Boolean(a.is_own_account);
+      const typeBadge = isOwn
+        ? '<span class="badge accent" style="font-size:11px;">本人帳號</span>'
+        : '<span class="muted" style="font-size:11.5px;">對方帳號</span>';
+      const defCat = a.default_category || (isOwn ? "帳戶互轉" : "");
+      return `
+      <tr>
+        <td class="mono">${esc(a.bank_code || "不限")}</td>
+        <td class="mono">${esc(a.account_pattern || "")}</td>
+        <td>${esc(a.alias || "")}</td>
+        <td class="center">${typeBadge}</td>
+        <td>${esc(defCat || "—")}</td>
+        <td class="muted">${esc(a.note || "")}</td>
+        <td class="center">
+          <button type="button" class="mini-btn" onclick="prefillBankAlias(${Number(a.id)})">編輯</button>
+          <button type="button" class="mini-btn" onclick="deleteBankCounterpartyAlias(${Number(a.id)})">刪除</button>
+        </td>
+      </tr>`;
+    }).join("");
+  };
+
+  populateOwnAccountSourceSelect();
+  renderBranchRows(branchAliases);
+  renderAccountRows(accountAliases);
   renderCodeMapTables();
+}
+
+function populateOwnAccountSourceSelect() {
+  const sel = document.getElementById("bankAliasSourceAccount");
+  if (!sel) return;
+  const currentVal = sel.value;
+  const bankAccts = (BANK_DATA.accounts || []).slice();
+  const opts = ['<option value="">（選填）從已同步帳號帶入為本人帳號...</option>'];
+  for (const acc of bankAccts) {
+    const label = `${acc.institution_code || ""} ${acc.alias || acc.masked_no || ""} (${acc.masked_no || ""})`.trim();
+    opts.push(`<option value="${Number(acc.id)}">${esc(label)}</option>`);
+  }
+  sel.innerHTML = opts.join("");
+  if (currentVal && bankAccts.some(a => String(a.id) === String(currentVal))) {
+    sel.value = currentVal;
+  }
+}
+
+function onSelectOwnAccountSource() {
+  const sel = document.getElementById("bankAliasSourceAccount");
+  if (!sel || !sel.value) return;
+  const acc = (BANK_DATA.accounts || []).find(a => String(a.id) === String(sel.value));
+  if (!acc) return;
+  const codeEl = document.getElementById("bankAliasBankCode");
+  const patEl = document.getElementById("bankAliasPattern");
+  const nameEl = document.getElementById("bankAliasName");
+  const ownEl = document.getElementById("bankAliasIsOwn");
+  const catEl = document.getElementById("bankAliasDefaultCategory");
+  if (codeEl) codeEl.value = acc.institution_code || "";
+  if (patEl && !patEl.value) patEl.value = acc.masked_no || "";
+  if (nameEl) nameEl.value = acc.alias || "";
+  if (ownEl) ownEl.checked = true;
+  if (catEl && !catEl.value) catEl.value = "帳戶互轉";
+}
+
+function onToggleOwnAccountCheck() {
+  const ownEl = document.getElementById("bankAliasIsOwn");
+  const catEl = document.getElementById("bankAliasDefaultCategory");
+  if (ownEl && ownEl.checked && catEl && !catEl.value.trim()) {
+    catEl.value = "帳戶互轉";
+  }
 }
 
 function renderCodeMapTables() {
@@ -1538,6 +1616,7 @@ function saveMerchantCodeForm() {
 }
 
 async function deleteCodeMapItem(ns, code) {
+  if (!confirm(`確定要刪除代碼「${code}」嗎？`)) return;
   try {
     const resp = await fetch("/api/codemap/delete", {
       method: "POST",
@@ -1566,6 +1645,12 @@ function prefillBankAlias(id) {
     document.getElementById("bankAliasPattern").value = a.account_pattern || "";
     document.getElementById("bankAliasName").value = a.alias || "";
     document.getElementById("bankAliasNote").value = a.note || "";
+    const ownEl = document.getElementById("bankAliasIsOwn");
+    if (ownEl) ownEl.checked = Boolean(a.is_own_account);
+    const catEl = document.getElementById("bankAliasDefaultCategory");
+    if (catEl) catEl.value = a.default_category || (a.is_own_account ? "帳戶互轉" : "");
+    const srcEl = document.getElementById("bankAliasSourceAccount");
+    if (srcEl) srcEl.value = a.source_account_id ? String(a.source_account_id) : "";
   }
   toggleBankAliasPanel(true);
 }
@@ -1579,6 +1664,11 @@ async function saveBankCounterpartyAlias(kind = "account") {
   const account_pattern = (document.getElementById(`${prefix}Pattern`)?.value || "").trim();
   const alias = (document.getElementById(`${prefix}Name`)?.value || "").trim();
   const note = (document.getElementById(`${prefix}Note`)?.value || "").trim();
+  const is_own_account = !isBranch && Boolean(document.getElementById("bankAliasIsOwn")?.checked);
+  const srcVal = !isBranch ? (document.getElementById("bankAliasSourceAccount")?.value || "").trim() : "";
+  const source_account_id = srcVal && /^\d+$/.test(srcVal) ? Number(srcVal) : null;
+  let default_category = !isBranch ? (document.getElementById("bankAliasDefaultCategory")?.value || "").trim() : "";
+  if (is_own_account && !default_category) default_category = "帳戶互轉";
   if (!account_pattern || !alias) {
     if (errEl) { errEl.textContent = "請填寫代碼／帳號與顯示名稱。"; errEl.hidden = false; }
     return;
@@ -1587,7 +1677,15 @@ async function saveBankCounterpartyAlias(kind = "account") {
     const resp = await fetch("/api/bank/counterparties/save", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
-      body: JSON.stringify({ bank_code, account_pattern, alias, note }),
+      body: JSON.stringify({
+        bank_code,
+        account_pattern,
+        alias,
+        note,
+        is_own_account,
+        source_account_id,
+        default_category,
+      }),
     });
     const res = await resp.json();
     if (!resp.ok || !res.ok) {
@@ -1599,6 +1697,14 @@ async function saveBankCounterpartyAlias(kind = "account") {
     document.getElementById(`${prefix}Pattern`).value = "";
     document.getElementById(`${prefix}Name`).value = "";
     document.getElementById(`${prefix}Note`).value = "";
+    if (!isBranch) {
+      const ownEl = document.getElementById("bankAliasIsOwn");
+      if (ownEl) ownEl.checked = false;
+      const catEl = document.getElementById("bankAliasDefaultCategory");
+      if (catEl) catEl.value = "";
+      const srcEl = document.getElementById("bankAliasSourceAccount");
+      if (srcEl) srcEl.value = "";
+    }
     renderBankAliases();
     if (typeof renderAccountDetail === "function") renderAccountDetail();
     if (typeof renderRows === "function") renderRows();
@@ -1666,6 +1772,7 @@ async function saveInlineBankAlias() {
 }
 
 async function deleteBankCounterpartyAlias(id) {
+  if (!confirm("確定要刪除此筆命名／本人帳號設定嗎？")) return;
   try {
     const resp = await fetch("/api/bank/counterparties/delete", {
       method: "POST",
@@ -1676,6 +1783,7 @@ async function deleteBankCounterpartyAlias(id) {
     if (!resp.ok || !res.ok) return;
     BANK_DATA = res.bank || BANK_DATA;
     renderBankAliases();
+    if (ACTIVE_PAGE === "own_accounts") loadAndRenderOwnAccounts();
     renderAccountDetail();
   } catch (_) {}
 }
@@ -2153,6 +2261,13 @@ function formatBankAccountHtml(account, bankCode = "") {
   const raw = String(account || "").trim();
   if (!/^[\d*]+$/.test(raw) || raw.length <= 4) return esc(raw);
   const acct = raw.length < 16 ? raw.padStart(16, "0") : raw;
+  // 手機號碼轉帳：非 0 部分為 09xxxxxxxx（10 碼），前 6 碼淡化灰色、保留 10 碼手機號碼深色
+  if (/^\d+$/.test(acct)) {
+    const mobileMatch = acct.match(/^(0{6})(09\d{8})$/);
+    if (mobileMatch) {
+      return `<span class="acct-pad-zero" title="手機號碼轉帳">${esc(mobileMatch[1])}</span><span title="手機號碼轉帳">${esc(mobileMatch[2])}</span>`;
+    }
+  }
   const typicalLen = BANK_TYPICAL_ACCOUNT_LENGTHS[String(bankCode || "").trim()] || 12;
   if (acct.length <= typicalLen) return esc(acct);
   const padCount = acct.length - typicalLen;
@@ -2764,11 +2879,13 @@ function switchPageView() {
     transactions: "view-transactions",
     raw: "view-raw",
     rules: "view-rules",
+    naming: "view-naming",
     vault: "view-vault",
   };
   for (const [key, id] of Object.entries(views)) {
     const el = document.getElementById(id);
-    if (el) el.hidden = key !== ACTIVE_PAGE;
+    if (!el) continue;
+    el.hidden = key !== ACTIVE_PAGE;
   }
   document.querySelectorAll(".nav-tab").forEach(a => {
     const navKey = a.getAttribute("data-nav");
@@ -2787,6 +2904,212 @@ function renderCurrentView() {
   else if (ACTIVE_PAGE === "transactions") renderRows();
   else if (ACTIVE_PAGE === "raw") renderRawPage();
   else if (ACTIVE_PAGE === "rules") renderRulesPage();
+  else if (ACTIVE_PAGE === "naming") {
+    populateBankDatalists();
+    populateOwnAccountSourceSelect();
+    renderBankAliases();
+    if (ACTIVE_NAMING_TAB === "own") loadAndRenderOwnAccounts();
+  }
+}
+
+let OWN_ACCOUNTS_CACHE = [];
+
+async function renameSyncedOwnAccount(accountId, currentAlias) {
+  const nextAlias = prompt("請輸入新的帳戶顯示名稱：", currentAlias || "");
+  if (nextAlias === null) return;
+  const trimmed = nextAlias.trim();
+  if (!trimmed) {
+    alert("帳戶名稱不可為空。");
+    return;
+  }
+  try {
+    const res = await fetch("/api/accounts/rename", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+      body: JSON.stringify({ account_id: Number(accountId), alias: trimmed }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "修改名稱失敗");
+    if (data.data) applyDashboardData(data.data);
+    if (data.bank_data) BANK_DATA = data.bank_data;
+    await loadAndRenderOwnAccounts();
+    renderCurrentView();
+  } catch (err) {
+    alert(err.message || "修改名稱失敗");
+  }
+}
+
+function renderOwnAccountsTables(synced, custom, badgeHtml) {
+  const badgeEl = document.getElementById("ownAccountsVaultBadge");
+  const syncedBody = document.getElementById("syncedOwnAccountsBody");
+  const manualBody = document.getElementById("manualOwnAccountsBody");
+  if (!syncedBody || !manualBody) return;
+
+  if (badgeEl && badgeHtml) badgeEl.innerHTML = badgeHtml;
+
+  const sortByBankAcct = (a, b, acctKeyA, acctKeyB) => {
+    const ba = String(a.bank_code || "ZZZ");
+    const bb = String(b.bank_code || "ZZZ");
+    if (ba !== bb) return ba.localeCompare(bb);
+    return String(acctKeyA || "").localeCompare(String(acctKeyB || ""));
+  };
+  const sortedSynced = [...synced].sort((a, b) =>
+    sortByBankAcct(a, b, a.full_account_no || a.masked_no, b.full_account_no || b.masked_no)
+  );
+  const sortedCustom = [...custom].sort((a, b) =>
+    sortByBankAcct(a, b, a.account_pattern, b.account_pattern)
+  );
+
+  if (!sortedSynced.length) {
+    syncedBody.innerHTML = `<tr><td colspan="7" class="empty-cell">尚無已同步的銀行帳戶。</td></tr>`;
+  } else {
+    syncedBody.innerHTML = sortedSynced.map(acc => {
+      const acctDisplay = acc.full_account_no
+        ? `<span class="mono">${esc(acc.full_account_no)}</span>`
+        : `<span class="mono muted">${esc(acc.masked_no || "—")}</span>`;
+      const safeAliasAttr = JSON.stringify(String(acc.alias || "")).replace(/"/g, "&quot;");
+      return `<tr>
+        <td class="mono">${esc(acc.bank_code || "—")}</td>
+        <td>${esc(acc.bank_name || "—")}</td>
+        <td>${acctDisplay}</td>
+        <td>${esc(acc.alias || "—")}</td>
+        <td class="center">${esc(acc.currency || "TWD")}</td>
+        <td><span class="badge">${esc(acc.default_category || "帳戶互轉")}</span></td>
+        <td class="center" style="white-space:nowrap;">
+          <button type="button" class="mini-btn" onclick="renameSyncedOwnAccount(${Number(acc.account_id)}, ${safeAliasAttr})">編輯名稱</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  OWN_ACCOUNTS_CACHE = sortedCustom;
+  if (!sortedCustom.length) {
+    manualBody.innerHTML = `<tr><td colspan="6" class="empty-cell">尚未手動新增額外的本人帳號。</td></tr>`;
+  } else {
+    manualBody.innerHTML = sortedCustom.map(a => `<tr>
+      <td class="mono">${esc(a.bank_code || "不限")}</td>
+      <td class="mono">${esc(a.account_pattern || "")}</td>
+      <td>${esc(a.alias || "")}</td>
+      <td><span class="badge">${esc(a.default_category || "帳戶互轉")}</span></td>
+      <td>${esc(a.note || "")}</td>
+      <td class="center" style="white-space:nowrap;">
+        <button type="button" class="mini-btn" onclick="prefillManualOwnAccount(${Number(a.id)})">編輯</button>
+        <button type="button" class="mini-btn danger" onclick="deleteBankCounterpartyAlias(${Number(a.id)})">刪除</button>
+      </td>
+    </tr>`).join("");
+  }
+}
+
+async function loadAndRenderOwnAccounts() {
+  const syncedBody = document.getElementById("syncedOwnAccountsBody");
+  const manualBody = document.getElementById("manualOwnAccountsBody");
+  if (!syncedBody || !manualBody) return;
+
+  try {
+    const res = await fetch("/api/own-accounts");
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "無法載入本人帳號資料");
+
+    const syncedList = Array.isArray(data.synced_accounts) ? data.synced_accounts : [];
+    const matchedCnt = Number.isFinite(data.matched_full_count)
+      ? Number(data.matched_full_count)
+      : syncedList.filter(a => Boolean(a.full_account_no)).length;
+    const badgeHtml = !data.vault_unlocked
+      ? `<span class="chip muted">保險箱未解鎖（顯示遮罩帳號）</span>`
+      : (matchedCnt > 0
+          ? `<span class="chip">保險箱已解鎖（已比對 ${matchedCnt} / ${syncedList.length} 筆全碼）</span>`
+          : `<span class="chip muted">保險箱已解鎖，但尚未存有銀行帳號全碼（顯示遮罩帳號）</span>`);
+    renderOwnAccountsTables(
+      syncedList,
+      Array.isArray(data.custom_own_accounts) ? data.custom_own_accounts : [],
+      badgeHtml
+    );
+  } catch (err) {
+    // 若伺服器尚未重啟（404 找不到資源），先以頁面已載入的帳戶與對照資料顯示
+    const fallbackSynced = (ACCOUNTS_DATA || [])
+      .filter(acc => String(acc.institution_group || "") === "銀行" || ["bank", "savings"].includes(String(acc.account_type || "")))
+      .map(acc => ({
+        account_id: acc.id,
+        bank_code: String(acc.institution_code || ""),
+        bank_name: String(acc.institution_name || ""),
+        alias: String(acc.alias || ""),
+        masked_no: String(acc.masked_no || ""),
+        full_account_no: "",
+        currency: String(acc.currency || "TWD"),
+        default_category: "帳戶互轉",
+      }));
+    const fallbackCustom = ((BANK_DATA && BANK_DATA.aliases) || []).filter(a => a.is_own_account);
+    const badgeHtml = `<span class="chip muted">請重啟伺服器以載入保險箱完整帳號（目前顯示遮罩帳號）</span>`;
+    renderOwnAccountsTables(fallbackSynced, fallbackCustom, badgeHtml);
+  }
+}
+
+function prefillManualOwnAccount(id) {
+  const row = OWN_ACCOUNTS_CACHE.find(x => Number(x.id) === Number(id));
+  if (!row) return;
+  const codeEl = document.getElementById("manualOwnBankCode");
+  const patEl = document.getElementById("manualOwnPattern");
+  const nameEl = document.getElementById("manualOwnName");
+  const catEl = document.getElementById("manualOwnCategory");
+  const noteEl = document.getElementById("manualOwnNote");
+  if (codeEl) codeEl.value = row.bank_code || "";
+  if (patEl) patEl.value = row.account_pattern || "";
+  if (nameEl) nameEl.value = row.alias || "";
+  if (catEl) catEl.value = row.default_category || "帳戶互轉";
+  if (noteEl) noteEl.value = row.note || "";
+  if (nameEl) nameEl.focus();
+}
+
+async function saveManualOwnAccount() {
+  const errEl = document.getElementById("manualOwnError");
+  const showErr = msg => {
+    if (!errEl) return;
+    errEl.textContent = msg;
+    errEl.hidden = !msg;
+  };
+  showErr("");
+
+  const bankCode = (document.getElementById("manualOwnBankCode")?.value || "").trim();
+  const pattern = (document.getElementById("manualOwnPattern")?.value || "").trim();
+  const alias = (document.getElementById("manualOwnName")?.value || "").trim();
+  const category = (document.getElementById("manualOwnCategory")?.value || "帳戶互轉").trim() || "帳戶互轉";
+  const note = (document.getElementById("manualOwnNote")?.value || "").trim();
+
+  if (!pattern || !alias) {
+    showErr("請輸入帳號／模糊樣式與帳戶顯示名稱。");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/bank/counterparties/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+      body: JSON.stringify({
+        bank_code: bankCode,
+        account_pattern: pattern,
+        alias,
+        default_category: category,
+        note,
+        is_own_account: true,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "儲存失敗");
+
+    if (data.bank) {
+      BANK_DATA = data.bank;
+      if (typeof renderBankAliases === "function") renderBankAliases();
+    }
+    const patEl = document.getElementById("manualOwnPattern");
+    const nameEl = document.getElementById("manualOwnName");
+    const noteEl = document.getElementById("manualOwnNote");
+    if (patEl) patEl.value = "";
+    if (nameEl) nameEl.value = "";
+    if (noteEl) noteEl.value = "";
+    await loadAndRenderOwnAccounts();
+  } catch (err) {
+    showErr(err.message || "儲存失敗");
+  }
 }
 
 function navigateOffline(page, accountId = null) {
@@ -3086,7 +3409,91 @@ if (IS_FILE_PROTOCOL) {
   });
 }
 
+async function refreshDashboardAfterUnlock() {
+  try {
+    const resp = await fetch("/api/dashboard");
+    const res = await resp.json();
+    if (resp.ok && res.ok && res.data) {
+      applyDashboardData(res.data);
+    }
+  } catch (_err) {
+    // 保留既有資料避免畫面空白
+  }
+  renderCurrentView();
+  if (ACTIVE_PAGE === "own_accounts" || (ACTIVE_PAGE === "naming" && ACTIVE_NAMING_TAB === "own")) {
+    loadAndRenderOwnAccounts();
+  }
+}
+
+async function checkVaultLoginGate() {
+  const gate = document.getElementById("vaultLoginGate");
+  if (!gate || !IS_EDITABLE || IS_FILE_PROTOCOL) return;
+  try {
+    const resp = await fetch("/api/status");
+    const status = await resp.json();
+    if (resp.ok && status && status.unlocked) {
+      gate.hidden = true;
+      document.body.classList.remove("login-locked");
+      await refreshDashboardAfterUnlock();
+    } else {
+      document.body.classList.add("login-locked");
+      gate.hidden = false;
+      const pw = document.getElementById("loginGatePassword");
+      if (pw) pw.focus();
+    }
+  } catch (_err) {
+    document.body.classList.add("login-locked");
+    gate.hidden = false;
+  }
+}
+
+async function submitVaultLoginGate(ev) {
+  if (ev) ev.preventDefault();
+  const pwInput = document.getElementById("loginGatePassword");
+  const errEl = document.getElementById("loginGateError");
+  const btn = document.getElementById("loginGateSubmitBtn");
+  const password = pwInput ? pwInput.value : "";
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.hidden = true;
+  }
+  if (!password) return;
+  if (btn) btn.disabled = true;
+  try {
+    const resp = await fetch("/api/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+      body: JSON.stringify({ password }),
+    });
+    const res = await resp.json();
+    if (!resp.ok || !res.ok) {
+      if (errEl) {
+        errEl.textContent = res.error || "主密碼錯誤，請再試一次。";
+        errEl.hidden = false;
+      }
+      if (pwInput) {
+        pwInput.select();
+        pwInput.focus();
+      }
+      return;
+    }
+    if (pwInput) pwInput.value = "";
+    const gate = document.getElementById("vaultLoginGate");
+    if (gate) gate.hidden = true;
+    document.body.classList.remove("login-locked");
+    await refreshDashboardAfterUnlock();
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = `連線失敗：${err}`;
+      errEl.hidden = false;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 populateFilterOptions();
 populateCustomRuleCategories();
 updateUndoTripButton();
 switchPageView();
+checkVaultLoginGate();

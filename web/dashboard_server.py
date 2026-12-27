@@ -83,20 +83,29 @@ def _match_vault_entry(state: _DashboardState, acc: dict[str, Any]) -> tuple[str
     tail = digits[-5:] if len(digits) >= 5 else (masked[-4:] if len(masked) >= 4 else "")
     if not tail:
         return None
-    fallback_match: tuple[str, str] | None = None
+    target_inst = str(acc.get("institution_code") or "").strip().lower()
+    fallback_same_inst: tuple[str, str] | None = None
+    fallback_any: tuple[str, str] | None = None
     last4 = tail[-4:] if len(tail) >= 4 else ""
     for inst_key, acct_label, fld_key, _upd in state.vault_state.vault.list_entries_detailed():
         if fld_key not in ("card_no", "account_no"):
             continue
+        same_inst = bool(target_inst and str(inst_key or "").strip().lower() == target_inst)
         plain = state.vault_state.vault.get_secret(inst_key, fld_key, key, account_label=acct_label) or ""
         compact = plain.replace(" ", "").replace("-", "").strip()
         if not compact:
             continue
         if len(tail) >= 5 and compact.endswith(tail):
-            return compact, str(acct_label or "").strip()
-        if last4 and compact.endswith(last4) and fallback_match is None:
-            fallback_match = (compact, str(acct_label or "").strip())
-    return fallback_match
+            if same_inst or not target_inst:
+                return compact, str(acct_label or "").strip()
+            if fallback_any is None:
+                fallback_any = (compact, str(acct_label or "").strip())
+        elif last4 and compact.endswith(last4):
+            if same_inst and fallback_same_inst is None:
+                fallback_same_inst = (compact, str(acct_label or "").strip())
+            elif fallback_any is None:
+                fallback_any = (compact, str(acct_label or "").strip())
+    return fallback_same_inst or fallback_any
 
 
 def _match_vault_number(state: _DashboardState, acc: dict[str, Any]) -> str | None:
@@ -126,7 +135,7 @@ def _sync_vault_labels_to_db(state: _DashboardState, accounts: list[dict[str, An
         if not matched:
             continue
         _full, acct_label = matched
-        if not acct_label or acct_label == "default":
+        if not acct_label or acct_label == "default" or "::" in acct_label:
             continue
         inst_name = str(acc.get("institution_name") or "").strip()
         new_alias = f"{inst_name} ({acct_label})" if inst_name else acct_label
@@ -154,14 +163,42 @@ def _enrich_dashboard_with_vault(state: _DashboardState, data: dict[str, Any]) -
         matched = _match_vault_entry(state, acc)
         if matched:
             full, acct_label = matched
-            acc["display_masked_no"] = _mask_first4_last4(full)
+            acc["display_masked_no"] = full
+            acc["full_account_no"] = full
             acc["has_full_no"] = True
-            if acct_label and acct_label != "default":
+            if acct_label and acct_label != "default" and "::" not in acct_label:
                 acc["card_display_name"] = acct_label
         else:
             acc["display_masked_no"] = str(acc.get("masked_no") or "")
             acc["has_full_no"] = False
     return data
+
+
+def _get_bank_data_enriched(state: _DashboardState) -> dict[str, Any]:
+    """讀取銀行資料並自動將已解鎖保險箱的完整本人帳號納入戶名辨識對照。"""
+    key = state.vault_state.get_key()
+    extra_own: list[dict[str, Any]] = []
+    if key is not None:
+        dash = get_dashboard_data(state.db_path)
+        for acc in dash.get("accounts") or []:
+            inst_group = str(acc.get("institution_group") or "")
+            if inst_group != "銀行" and str(acc.get("account_type") or "") not in ("bank", "savings"):
+                continue
+            matched = _match_vault_entry(state, acc)
+            if matched and matched[0]:
+                extra_own.append(
+                    {
+                        "id": None,
+                        "bank_code": str(acc.get("institution_code") or "").strip(),
+                        "account_pattern": str(matched[0]).strip(),
+                        "alias": str(acc.get("alias") or "").strip(),
+                        "note": "已同步本人帳戶（保險箱全碼）",
+                        "is_own_account": 1,
+                        "source_account_id": int(acc["id"]),
+                        "default_category": "帳戶互轉",
+                    }
+                )
+    return get_bank_data(state.db_path, extra_own_aliases=extra_own or None)
 
 
 def _make_handler(state: _DashboardState):
@@ -281,6 +318,65 @@ def _make_handler(state: _DashboardState):
 
             if path == "/rules":
                 self._render_page("rules")
+                return
+
+            if path == "/naming":
+                self._render_page("naming")
+                return
+
+            if path == "/api/own-accounts":
+                key = state.vault_state.get_key()
+                dash = get_dashboard_data(state.db_path)
+                synced_own: list[dict[str, Any]] = []
+                for acc in dash.get("accounts") or []:
+                    inst_group = str(acc.get("institution_group") or "")
+                    if inst_group != "銀行" and str(acc.get("account_type") or "") not in ("bank", "savings"):
+                        continue
+                    full_no = ""
+                    if key is not None:
+                        matched = _match_vault_entry(state, acc)
+                        if matched:
+                            full_no = str(matched[0] or "").strip()
+                    synced_own.append(
+                        {
+                            "account_id": int(acc["id"]),
+                            "bank_code": str(acc.get("institution_code") or ""),
+                            "bank_name": str(acc.get("institution_name") or ""),
+                            "alias": str(acc.get("alias") or ""),
+                            "masked_no": str(acc.get("masked_no") or ""),
+                            "full_account_no": full_no,
+                            "currency": str(acc.get("currency") or "TWD"),
+                            "default_category": "帳戶互轉",
+                        }
+                    )
+                synced_own.sort(
+                    key=lambda a: (
+                        str(a.get("bank_code") or "ZZZ"),
+                        str(a.get("full_account_no") or a.get("masked_no") or ""),
+                    )
+                )
+                bank_data = _get_bank_data_enriched(state)
+                custom_own = [
+                    a for a in (bank_data.get("aliases") or [])
+                    if a.get("is_own_account")
+                ]
+                custom_own.sort(
+                    key=lambda a: (
+                        str(a.get("bank_code") or "ZZZ"),
+                        str(a.get("account_pattern") or ""),
+                    )
+                )
+                matched_full_count = sum(1 for a in synced_own if a["full_account_no"])
+                self._send_dash_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "vault_unlocked": key is not None,
+                        "matched_full_count": matched_full_count,
+                        "synced_accounts": synced_own,
+                        "custom_own_accounts": custom_own,
+                    },
+                )
                 return
 
             if path == "/vault":
@@ -455,7 +551,7 @@ def _make_handler(state: _DashboardState):
                 try:
                     result = rename_account(state.db_path, int(account_id), alias)
                     data = get_dashboard_data(state.db_path)
-                    bank_data = get_bank_data(state.db_path)
+                    bank_data = _get_bank_data_enriched(state)
                     self._send_dash_json(
                         HTTPStatus.OK,
                         {"ok": True, "result": result, "data": data, "bank_data": bank_data},
@@ -474,7 +570,7 @@ def _make_handler(state: _DashboardState):
                     return
                 try:
                     result = update_bank_tx_user_note(state.db_path, int(bank_tx_id), user_note)
-                    bank_data = get_bank_data(state.db_path)
+                    bank_data = _get_bank_data_enriched(state)
                     self._send_dash_json(
                         HTTPStatus.OK,
                         {"ok": True, "result": result, "bank_data": bank_data},
@@ -496,7 +592,7 @@ def _make_handler(state: _DashboardState):
                     return
                 try:
                     result = update_bank_tx_fields(state.db_path, int(bank_tx_id), raw_fields)
-                    bank_data = get_bank_data(state.db_path)
+                    bank_data = _get_bank_data_enriched(state)
                     self._send_dash_json(
                         HTTPStatus.OK,
                         {"ok": True, "result": result, "bank_data": bank_data},
@@ -609,14 +705,19 @@ def _make_handler(state: _DashboardState):
 
             if parsed.path == "/api/bank/counterparties/save":
                 try:
+                    raw_src_id = payload.get("source_account_id")
+                    src_id = int(raw_src_id) if (raw_src_id is not None and str(raw_src_id).isdigit()) else None
                     row = upsert_bank_counterparty_alias(
                         state.db_path,
                         bank_code=str(payload.get("bank_code") or ""),
                         account_pattern=str(payload.get("account_pattern") or ""),
                         alias=str(payload.get("alias") or ""),
                         note=str(payload.get("note") or ""),
+                        is_own_account=bool(payload.get("is_own_account")),
+                        source_account_id=src_id,
+                        default_category=str(payload.get("default_category") or ""),
                     )
-                    bank_data = get_bank_data(state.db_path)
+                    bank_data = _get_bank_data_enriched(state)
                     self._send_dash_json(HTTPStatus.OK, {"ok": True, "result": row, "bank": bank_data})
                 except ValueError as exc:
                     self._send_dash_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
@@ -631,7 +732,7 @@ def _make_handler(state: _DashboardState):
                     return
                 try:
                     result = delete_bank_counterparty_alias(state.db_path, int(alias_id))
-                    bank_data = get_bank_data(state.db_path)
+                    bank_data = _get_bank_data_enriched(state)
                     self._send_dash_json(HTTPStatus.OK, {"ok": True, "result": result, "bank": bank_data})
                 except ValueError as exc:
                     self._send_dash_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})

@@ -131,7 +131,6 @@ def init_db(db_path: str | Path = DEFAULT_DB_PATH) -> Path:
                 account_key_hash TEXT,
                 last_balance TEXT,
                 last_synced_at TEXT,
-                UNIQUE(institution_id, account_type, masked_no),
                 FOREIGN KEY (institution_id) REFERENCES institutions(id)
             );
 
@@ -371,6 +370,9 @@ def init_db(db_path: str | Path = DEFAULT_DB_PATH) -> Path:
                 account_pattern TEXT NOT NULL,
                 alias TEXT NOT NULL,
                 note TEXT NOT NULL DEFAULT '',
+                is_own_account INTEGER NOT NULL DEFAULT 0,
+                source_account_id INTEGER,
+                default_category TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL,
                 UNIQUE(bank_code, account_pattern)
             );
@@ -417,13 +419,22 @@ def init_db(db_path: str | Path = DEFAULT_DB_PATH) -> Path:
     return path
 
 
-def compute_account_key_hash(inst_code: str, full_account_no: str) -> str:
-    """計算「機構代碼＋帳號全碼純數字」的單向 SHA-256 指紋（資料庫不存放明文帳號全碼）。"""
+def compute_account_key_hash(inst_code: str, full_account_no: str, currency: str = "") -> str:
+    """計算「機構代碼＋帳號全碼純數字（＋非 TWD 幣別）」的單向 SHA-256 指紋。
+
+    為向下相容既有 TWD 帳戶雜湊，當 currency 為空或 TWD 時維持 `{code}|{digits}`；
+    外幣帳戶（如 USD / JPY）則附加 `|{CURRENCY}` 避免同帳號多幣別碰撞。
+    """
     code = str(inst_code or "").strip().upper()
     digits = "".join(ch for ch in str(full_account_no or "") if ch.isdigit())
     if not code or not digits:
         return ""
-    return hashlib.sha256(f"{code}|{digits}".encode("utf-8")).hexdigest()
+    cur = str(currency or "").strip().upper()
+    if cur and cur != "TWD":
+        raw_key = f"{code}|{digits}|{cur}"
+    else:
+        raw_key = f"{code}|{digits}"
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
 
 def _extract_trailing_digits(masked_no: str) -> str:
@@ -1148,7 +1159,7 @@ def get_dashboard_data(db_path: str | Path = DEFAULT_DB_PATH) -> dict[str, Any]:
             dict(row)
             for row in conn.execute(
                 """
-                SELECT a.*, i.name AS institution_name
+                SELECT a.*, i.code AS institution_code, i.name AS institution_name
                 FROM accounts a
                 JOIN institutions i ON a.institution_id = i.id
                 ORDER BY a.id ASC
@@ -2160,20 +2171,31 @@ def ensure_securities_account(
 
     display_alias = alias.strip() if alias and alias.strip() else f"{inst_name} ({masked_no})"
     key_hash = (account_key_hash or "").strip() or None
-    conn.execute(
+    cur = conn.execute(
         """
         INSERT OR IGNORE INTO accounts (institution_id, account_type, currency, alias, masked_no, account_key_hash)
         VALUES (?, 'securities', 'TWD', ?, ?, ?)
         """,
         (inst_id, display_alias, masked_no, key_hash),
     )
-    acc_row = conn.execute(
-        """
-        SELECT id FROM accounts
-        WHERE institution_id = ? AND account_type = 'securities' AND masked_no = ?
-        """,
-        (inst_id, masked_no),
-    ).fetchone()
+    if cur.rowcount and cur.lastrowid:
+        return int(cur.lastrowid)
+    if key_hash:
+        acc_row = conn.execute(
+            """
+            SELECT id FROM accounts
+            WHERE institution_id = ? AND account_type = 'securities' AND account_key_hash = ?
+            """,
+            (inst_id, key_hash),
+        ).fetchone()
+    else:
+        acc_row = conn.execute(
+            """
+            SELECT id FROM accounts
+            WHERE institution_id = ? AND account_type = 'securities' AND masked_no = ?
+            """,
+            (inst_id, masked_no),
+        ).fetchone()
     return int(acc_row["id"])
 
 
@@ -2472,8 +2494,10 @@ def ensure_bank_account(
     alias: str | None = None,
     account_type: str = "bank",
     account_key_hash: str | None = None,
+    currency: str = "TWD",
 ) -> int:
-    """確保銀行／郵局機構與指定帳戶存在（優先以機構＋全碼雜湊識別同一性），回傳 account_id。"""
+    """確保銀行／郵局機構與指定帳戶存在（優先以機構＋全碼雜湊＋幣別識別同一性），回傳 account_id。"""
+    cur_code = str(currency or "TWD").strip().upper() or "TWD"
     conn.execute(
         """
         INSERT OR IGNORE INTO institutions (code, name, inst_type)
@@ -2499,20 +2523,31 @@ def ensure_bank_account(
 
     display_alias = alias.strip() if alias and alias.strip() else f"{inst_name} ({masked_no})"
     key_hash = (account_key_hash or "").strip() or None
-    conn.execute(
+    cur = conn.execute(
         """
         INSERT OR IGNORE INTO accounts (institution_id, account_type, currency, alias, masked_no, account_key_hash)
-        VALUES (?, ?, 'TWD', ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (inst_id, account_type, display_alias, masked_no, key_hash),
+        (inst_id, account_type, cur_code, display_alias, masked_no, key_hash),
     )
-    acc_row = conn.execute(
-        """
-        SELECT id FROM accounts
-        WHERE institution_id = ? AND account_type = ? AND masked_no = ?
-        """,
-        (inst_id, account_type, masked_no),
-    ).fetchone()
+    if cur.rowcount and cur.lastrowid:
+        return int(cur.lastrowid)
+    if key_hash:
+        acc_row = conn.execute(
+            """
+            SELECT id FROM accounts
+            WHERE institution_id = ? AND account_type = ? AND currency = ? AND account_key_hash = ?
+            """,
+            (inst_id, account_type, cur_code, key_hash),
+        ).fetchone()
+    else:
+        acc_row = conn.execute(
+            """
+            SELECT id FROM accounts
+            WHERE institution_id = ? AND account_type = ? AND currency = ? AND masked_no = ?
+            """,
+            (inst_id, account_type, cur_code, masked_no),
+        ).fetchone()
     return int(acc_row["id"])
 
 
@@ -2525,11 +2560,12 @@ def resolve_bank_counterparty_alias(
     bank_code: str,
     account_no: str,
 ) -> dict[str, Any] | None:
-    """依銀行代碼與帳號（支援 * 萬用字元模糊比對）找出最佳全局對方戶名規則。"""
+    """依銀行代碼與帳號（支援跨銀行代碼與 * 萬用字元比對）找出最佳全局對方戶名規則。"""
     acct = _normalize_account_match_key(account_no)
     if not acct:
         return None
     bcode = str(bank_code or "").strip().upper()
+    acct_num = acct.lstrip("0") if acct.isdigit() else ""
 
     import fnmatch
 
@@ -2540,14 +2576,11 @@ def resolve_bank_counterparty_alias(
         if not pat:
             continue
         r_bank = str(row.get("bank_code") or "").strip().upper()
-        if r_bank and bcode and r_bank != bcode:
-            continue
-        if r_bank and not bcode:
-            continue
+        pat_num = pat.lstrip("0") if pat.isdigit() else ""
 
         matched = False
         is_exact = 0
-        if acct == pat:
+        if acct == pat or (acct_num and pat_num and acct_num == pat_num):
             matched = True
             is_exact = 2
         elif "*" in pat and fnmatch.fnmatchcase(acct, pat):
@@ -2560,7 +2593,13 @@ def resolve_bank_counterparty_alias(
         if not matched:
             continue
 
-        bank_exact = 1 if (r_bank and bcode and r_bank == bcode) else 0
+        # 優先順序：同銀行代碼 > 未指定銀行代碼 > 跨銀行代碼（仍允許比對）
+        if r_bank and bcode and r_bank == bcode:
+            bank_exact = 2
+        elif not r_bank:
+            bank_exact = 1
+        else:
+            bank_exact = 0
         non_wild_len = len(pat.replace("*", ""))
         score = (is_exact, bank_exact, non_wild_len)
         if best_score is None or score > best_score:
@@ -2576,9 +2615,10 @@ def list_bank_counterparty_aliases(
     with get_connection(db_path) as conn:
         rows = conn.execute(
             """
-            SELECT id, bank_code, account_pattern, alias, note, updated_at
+            SELECT id, bank_code, account_pattern, alias, note,
+                   is_own_account, source_account_id, default_category, updated_at
             FROM bank_counterparty_aliases
-            ORDER BY bank_code ASC, account_pattern ASC, id ASC
+            ORDER BY is_own_account DESC, bank_code ASC, account_pattern ASC, id ASC
             """
         ).fetchall()
     return [dict(r) for r in rows]
@@ -2590,12 +2630,19 @@ def upsert_bank_counterparty_alias(
     account_pattern: str,
     alias: str,
     note: str = "",
+    is_own_account: bool = False,
+    source_account_id: int | None = None,
+    default_category: str = "",
 ) -> dict[str, Any]:
     init_db(db_path)
     bcode = str(bank_code or "").strip().upper()
     pat = _normalize_account_match_key(account_pattern)
     alias_clean = str(alias or "").strip()
     note_clean = str(note or "").strip()
+    is_own_int = 1 if is_own_account else 0
+    def_cat = str(default_category or "").strip()
+    if is_own_int and not def_cat:
+        def_cat = "帳戶互轉"
     if not pat:
         raise ValueError("請輸入帳號或模糊比對樣式（例如 0035*****03484）。")
     if not alias_clean:
@@ -2605,18 +2652,25 @@ def upsert_bank_counterparty_alias(
     with get_connection(db_path) as conn:
         conn.execute(
             """
-            INSERT INTO bank_counterparty_aliases (bank_code, account_pattern, alias, note, updated_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO bank_counterparty_aliases (
+                bank_code, account_pattern, alias, note,
+                is_own_account, source_account_id, default_category, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(bank_code, account_pattern) DO UPDATE SET
                 alias = excluded.alias,
                 note = excluded.note,
+                is_own_account = excluded.is_own_account,
+                source_account_id = excluded.source_account_id,
+                default_category = excluded.default_category,
                 updated_at = excluded.updated_at
             """,
-            (bcode, pat, alias_clean, note_clean, now_iso),
+            (bcode, pat, alias_clean, note_clean, is_own_int, source_account_id, def_cat, now_iso),
         )
         row = conn.execute(
             """
-            SELECT id, bank_code, account_pattern, alias, note, updated_at
+            SELECT id, bank_code, account_pattern, alias, note,
+                   is_own_account, source_account_id, default_category, updated_at
             FROM bank_counterparty_aliases
             WHERE bank_code = ? AND account_pattern = ?
             """,
@@ -2720,7 +2774,10 @@ def insert_bank_transactions(
     return inserted, skipped
 
 
-def get_bank_data(db_path: str | Path = DEFAULT_DB_PATH) -> dict[str, list[dict[str, Any]]]:
+def get_bank_data(
+    db_path: str | Path = DEFAULT_DB_PATH,
+    extra_own_aliases: list[dict[str, Any]] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
     """讀取所有銀行／郵局帳戶、全局對方戶名規則與交易明細（動態套用對方戶名模糊比對）。"""
     init_db(db_path)
     with get_connection(db_path) as conn:
@@ -2741,9 +2798,10 @@ def get_bank_data(db_path: str | Path = DEFAULT_DB_PATH) -> dict[str, list[dict[
             dict(r)
             for r in conn.execute(
                 """
-                SELECT id, bank_code, account_pattern, alias, note, updated_at
+                SELECT id, bank_code, account_pattern, alias, note,
+                       is_own_account, source_account_id, default_category, updated_at
                 FROM bank_counterparty_aliases
-                ORDER BY bank_code ASC, account_pattern ASC, id ASC
+                ORDER BY is_own_account DESC, bank_code ASC, account_pattern ASC, id ASC
                 """
             ).fetchall()
         ]
@@ -2762,22 +2820,53 @@ def get_bank_data(db_path: str | Path = DEFAULT_DB_PATH) -> dict[str, list[dict[
             ).fetchall()
         ]
 
+    # 合併本人帳戶（含保險箱解鎖之全碼與既有 masked_no 回退）供戶名辨識自動對照
+    lookup_aliases: list[dict[str, Any]] = list(aliases)
+    if extra_own_aliases:
+        lookup_aliases.extend(extra_own_aliases)
+    for acc in accounts:
+        masked_no = str(acc.get("masked_no") or "").strip()
+        if not masked_no:
+            continue
+        lookup_aliases.append(
+            {
+                "id": None,
+                "bank_code": str(acc.get("institution_code") or "").strip(),
+                "account_pattern": masked_no,
+                "alias": str(acc.get("alias") or "").strip(),
+                "note": "已同步本人帳戶",
+                "is_own_account": 1,
+                "source_account_id": int(acc["id"]),
+                "default_category": "帳戶互轉",
+            }
+        )
+
     for tx in transactions:
         bcode = str(tx.get("counterparty_bank_code") or "")
         acct = str(tx.get("counterparty_account") or "")
         branch = str(tx.get("branch_code") or "")
         inst_code = str(tx.get("institution_code") or "700")
-        matched = resolve_bank_counterparty_alias(aliases, bcode, acct) if acct else None
+        matched = resolve_bank_counterparty_alias(lookup_aliases, bcode, acct) if acct else None
         if not matched and branch:
             matched = resolve_bank_counterparty_alias(aliases, inst_code, branch)
         if matched:
             tx["resolved_counterparty_name"] = str(matched.get("alias") or "")
-            tx["counterparty_alias_id"] = int(matched["id"])
+            raw_id = matched.get("id")
+            tx["counterparty_alias_id"] = int(raw_id) if raw_id is not None else None
             tx["counterparty_alias_pattern"] = str(matched.get("account_pattern") or "")
+            tx["counterparty_is_own_account"] = bool(matched.get("is_own_account"))
+            tx["counterparty_default_category"] = str(matched.get("default_category") or "")
+            if tx["counterparty_is_own_account"]:
+                def_cat = tx["counterparty_default_category"] or "帳戶互轉"
+                if not tx.get("category") or tx.get("category") == "尚未分類":
+                    tx["category"] = def_cat
+                    tx["is_internal_transfer"] = 1
         else:
             tx["resolved_counterparty_name"] = str(tx.get("counterparty_name") or "")
             tx["counterparty_alias_id"] = None
             tx["counterparty_alias_pattern"] = ""
+            tx["counterparty_is_own_account"] = False
+            tx["counterparty_default_category"] = ""
 
     return {
         "accounts": accounts,

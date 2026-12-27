@@ -249,6 +249,7 @@ tr.trip-detail-row td { padding-top: 2px; padding-bottom: 10px; border-bottom: 1
 }
 .inst-invert-badge.post { background: #1B7F4B; }
 .inst-invert-badge.ktb { background: #D93B08; }
+.inst-invert-badge.skbank { background: #C8102E; }
 .inst-invert-badge.ipass { background: #0E78A8; }
 .inst-invert-badge.easycard { background: #2554B0; }
 .inst-invert-badge.icash { background: #B86B14; }
@@ -391,14 +392,30 @@ tr.link-selected-row td { background: #F5F3FF; }
     font-size: 12px; color: var(--muted); font-weight: 500;
     background: #E2E8F0; padding: 2px 8px; border-radius: 999px;
 }
+.account-inst-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: stretch;
+}
 .account-inst-group {
-    margin-bottom: 14px;
+    flex: 0 1 auto;
+    width: fit-content;
+    max-width: 100%;
     padding: 12px 14px;
     background: #F8FAFC;
     border: 1px solid var(--border);
     border-radius: 12px;
 }
-.account-inst-group:last-child { margin-bottom: 0; }
+.account-inst-group .accounts-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.account-inst-group .account-card {
+    flex: 0 0 260px;
+    max-width: 100%;
+}
 .account-inst-head {
     display: flex; align-items: center; gap: 8px;
     margin-bottom: 10px;
@@ -481,4 +498,70 @@ tr.link-selected-row td { background: #F5F3FF; }
 }
 .bank-combo-empty {
     padding: 8px 10px; font-size: 12.5px; color: #94a3b8;
+}
+
+/* 全域登入閘門（開啟網頁需先解鎖保險箱） */
+body.login-locked > nav,
+body.login-locked > main {
+    filter: blur(8px);
+    pointer-events: none;
+    user-select: none;
+}
+.login-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(6px);
+}
+.login-gate[hidden] {
+    display: none;
+}
+.login-gate-card {
+    width: min(420px, 100%);
+    background: #fff;
+    border-radius: 16px;
+    padding: 28px 26px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.login-gate-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    color: #1e293b;
+}
+.login-gate-title {
+    margin: 0;
+    font-size: 20px;
+    color: #0f172a;
+}
+.login-gate-sub {
+    margin: 0;
+    font-size: 13px;
+    color: #64748b;
+    line-height: 1.5;
+}
+.login-gate-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 14px;
+}
+.login-gate-btn {
+    width: 100%;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 2px;
 }

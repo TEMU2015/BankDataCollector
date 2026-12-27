@@ -1233,6 +1233,7 @@ class PostOfficeCrawler:
                 results.append(
                     {
                         "masked_no": masked_no,
+                        "full_account_no": real_acct_no,
                         "account_key_hash": account_key_hash,
                         "raw_rows": raw_rows,
                         "sort_order": "DESC",
@@ -1248,6 +1249,8 @@ class PostOfficeCrawler:
         *,
         db_path: str | Path = DEFAULT_DB_PATH,
         account_label: str | None = None,
+        vault: Any | None = None,
+        vault_key: bytes | None = None,
     ) -> dict[str, Any]:
         """執行唯讀同步並寫入 SQLite `bank_transactions`。"""
         init_db(db_path)
@@ -1262,6 +1265,19 @@ class PostOfficeCrawler:
             if account_label and account_label.strip() and account_label.strip() != "default":
                 alias = f"{account_label.strip()} ({masked_no})"
 
+            if vault is not None and vault_key is not None and item.get("full_account_no"):
+                from core.vault import save_synced_bank_account_no
+
+                save_synced_bank_account_no(
+                    vault,
+                    vault_key,
+                    INST_CODE,
+                    item["full_account_no"],
+                    account_label=account_label or "default",
+                    masked_no=masked_no,
+                    currency="TWD",
+                )
+
             with get_connection(db_path) as conn:
                 account_id = ensure_bank_account(
                     conn,
@@ -1271,6 +1287,7 @@ class PostOfficeCrawler:
                     alias=alias,
                     account_type="bank",
                     account_key_hash=item.get("account_key_hash") or None,
+                    currency="TWD",
                 )
                 parsed_rows, latest_balance = parse_post_office_rows(
                     item["raw_rows"],
@@ -1346,6 +1363,8 @@ def _load_vault_post_office_entries(vault_path: Path) -> list[dict[str, str]]:
                     "id_no": id_no,
                     "user_id": user_id,
                     "password": password,
+                    "vault": vault,
+                    "vault_key": key,
                 }
             )
         else:
@@ -1382,7 +1401,12 @@ def run_cli() -> None:
             password=entry["password"],
         )
         try:
-            res = crawler.sync_to_db(db_path=db_path, account_label=label)
+            res = crawler.sync_to_db(
+                db_path=db_path,
+                account_label=label,
+                vault=entry.get("vault"),
+                vault_key=entry.get("vault_key"),
+            )
             print(
                 f"同步完成 [{label}]：共 {len(res['accounts'])} 個存簿帳戶，"
                 f"新增 {res['inserted']} 筆、略過重複 {res['skipped']} 筆。"

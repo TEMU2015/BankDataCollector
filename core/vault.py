@@ -440,5 +440,37 @@ def _cli() -> None:
     )
 
 
+def save_synced_bank_account_no(
+    vault: EncryptedVault | None,
+    key: bytes | None,
+    inst_code: str,
+    full_account_no: str,
+    *,
+    account_label: str = DEFAULT_ACCOUNT_LABEL,
+    masked_no: str = "",
+    currency: str = "TWD",
+) -> bool:
+    """將爬蟲同步到的完整銀行帳號加密存入 vault.db，不覆蓋登入憑證欄位。
+
+    以獨立的 `account_label`（含幣別與遮罩尾碼／雜湊短碼）儲存 `account_no`，
+    避免同一組網銀登入憑證底下有多個子帳戶時互相覆蓋。
+    """
+    if vault is None or key is None:
+        return False
+    digits = "".join(ch for ch in str(full_account_no or "") if ch.isdigit())
+    code = str(inst_code or "").strip().lower()
+    if not code or not digits:
+        return False
+    base = _normalize_account_label(account_label)
+    cur = str(currency or "TWD").strip().upper() or "TWD"
+    tail = digits[-5:] if len(digits) >= 5 else digits
+    # 附加短雜湊避免同一登入者下有兩個相同尾碼帳號互相覆蓋
+    import hashlib
+    short_hash = hashlib.sha256(f"{code}|{digits}|{cur}".encode("utf-8")).hexdigest()[:6]
+    per_acct_label = f"{base}::{cur}::{tail}_{short_hash}"
+    vault.set_secret(code, "account_no", digits, key, account_label=per_acct_label)
+    return True
+
+
 if __name__ == "__main__":
     _cli()

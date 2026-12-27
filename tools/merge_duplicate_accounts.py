@@ -25,15 +25,24 @@ from core.db import (  # noqa: E402
 )
 
 
+def _norm_acct_for_fp(value: object) -> str:
+    """正規化帳號供指紋比對（純數字或含 * 遮罩帳號去除前導 0，避免補零前後無法配對）。"""
+    s = str(value or "").strip()
+    if s and all(ch.isdigit() or ch == "*" for ch in s):
+        stripped = s.lstrip("0")
+        return stripped or "0"
+    return s
+
+
 def _bank_tx_fingerprint(row: sqlite3.Row) -> tuple[str, ...]:
     """忽略 account_id / masked_no / dedup_hash 的交易內容指紋。"""
     return (
         str(row["tx_datetime"] or "").strip(),
-        str(row["summary"] or "").strip(),
+        str(row["summary"] or "").replace(" ", "").replace("\u3000", "").strip(),
         str(row["withdrawal"] or "").strip(),
         str(row["deposit"] or "").strip(),
         "" if row["balance_after"] is None else str(row["balance_after"]).strip(),
-        str(row["counterparty_account"] or "").strip(),
+        _norm_acct_for_fp(row["counterparty_account"]),
         str(row["remark"] or "").strip(),
         str(row["memo"] or "").strip(),
         str(row["check_no"] or "").strip(),
@@ -103,10 +112,12 @@ def _fetch_bank_tx_rows(conn: sqlite3.Connection, account_id: int) -> list[sqlit
     ).fetchall()
 
 
-def find_duplicate_bank_tx_ids(conn: sqlite3.Connection) -> dict[int, tuple[str, str, list[int]]]:
-    """找出同一帳戶內內容完全相同的重複銀行交易（保留 id 最小的一筆）。
+def find_duplicate_bank_tx_ids(
+    conn: sqlite3.Connection,
+) -> dict[int, tuple[str, str, list[int], dict[int, str]]]:
+    """找出同一帳戶內內容完全相同的重複銀行交易（保留 id 最小的一筆，並升級其 dedup_hash 為最新一筆）。
 
-    回傳：{account_id: (alias, masked_no, [待刪除 tx_id, ...])}
+    回傳：{account_id: (alias, masked_no, [待刪除 tx_id, ...], {keep_id: newest_dedup_hash})}
     """
     accounts = conn.execute(
         """
@@ -116,20 +127,27 @@ def find_duplicate_bank_tx_ids(conn: sqlite3.Connection) -> dict[int, tuple[str,
         ORDER BY id ASC
         """
     ).fetchall()
-    result: dict[int, tuple[str, str, list[int]]] = {}
+    result: dict[int, tuple[str, str, list[int], dict[int, str]]] = {}
     for acc in accounts:
         acc_id = int(acc["id"])
         rows = _fetch_bank_tx_rows(conn, acc_id)
-        seen: set[tuple[str, ...]] = set()
+        seen: dict[tuple[str, ...], tuple[int, str]] = {}
         dup_ids: list[int] = []
+        hash_updates: dict[int, str] = {}
         for r in rows:
             fp = _bank_tx_fingerprint(r)
+            cur_id = int(r["id"])
+            cur_hash = str(r["dedup_hash"] or "").strip()
             if fp in seen:
-                dup_ids.append(int(r["id"]))
+                keep_id, keep_hash = seen[fp]
+                dup_ids.append(cur_id)
+                if cur_hash and cur_hash != keep_hash:
+                    hash_updates[keep_id] = cur_hash
+                    seen[fp] = (keep_id, cur_hash)
             else:
-                seen.add(fp)
+                seen[fp] = (cur_id, cur_hash)
         if dup_ids:
-            result[acc_id] = (str(acc["alias"]), str(acc["masked_no"]), dup_ids)
+            result[acc_id] = (str(acc["alias"]), str(acc["masked_no"]), dup_ids, hash_updates)
     return result
 
 
@@ -252,9 +270,12 @@ def main() -> None:
                 )
 
         if dup_tx_map:
-            print(f"\n發現 {len(dup_tx_map)} 個帳戶有內容重複的銀行交易明細（保留最早寫入 id 較小的一筆）：")
-            for acc_id, (alias, masked_no, dup_ids) in dup_tx_map.items():
-                print(f"  - id={acc_id} alias={alias!r} ({masked_no})：將刪除 {len(dup_ids)} 筆重複明細")
+            print(f"\n發現 {len(dup_tx_map)} 個帳戶有內容重複的銀行交易明細（保留最早寫入 id 較小的一筆，並升級 dedup_hash）：")
+            for acc_id, (alias, masked_no, dup_ids, hash_updates) in dup_tx_map.items():
+                print(
+                    f"  - id={acc_id} alias={alias!r} ({masked_no})："
+                    f"將刪除 {len(dup_ids)} 筆重複明細、升級 {len(hash_updates)} 筆 dedup_hash"
+                )
 
     if not args.apply:
         print("\n（目前為 --dry-run 唯讀預覽，未修改資料庫；加上 --apply 才會備份並執行）")
@@ -276,18 +297,23 @@ def main() -> None:
 
         if args.dedup_tx or not pairs:
             dup_tx_map = find_duplicate_bank_tx_ids(conn)
-            for acc_id, (alias, masked_no, dup_ids) in dup_tx_map.items():
+            for acc_id, (alias, masked_no, dup_ids, hash_updates) in dup_tx_map.items():
                 conn.executemany(
                     "DELETE FROM bank_transactions WHERE id = ?",
                     [(tid,) for tid in dup_ids],
                 )
+                if hash_updates:
+                    conn.executemany(
+                        "UPDATE bank_transactions SET dedup_hash = ? WHERE id = ?",
+                        [(new_hash, keep_id) for keep_id, new_hash in hash_updates.items()],
+                    )
                 remaining_tx = conn.execute(
                     "SELECT COUNT(*) AS cnt FROM bank_transactions WHERE account_id = ?",
                     (acc_id,),
                 ).fetchone()["cnt"]
                 print(
                     f"已清理帳戶 id={acc_id} ({alias}, {masked_no})："
-                    f"刪除重複明細 {len(dup_ids)} 筆，剩餘 {remaining_tx} 筆。"
+                    f"刪除重複明細 {len(dup_ids)} 筆、升級 dedup_hash {len(hash_updates)} 筆，剩餘 {remaining_tx} 筆。"
                 )
 
         remaining = conn.execute("SELECT COUNT(*) AS cnt FROM accounts").fetchone()["cnt"]

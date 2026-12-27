@@ -1,6 +1,6 @@
 # BankDataCollector 功能總覽與明細拆解規格
 
-> 最後更新：2026-12-26 16:05（UTC+8）
+> 最後更新：2026-12-27（UTC+8）
 
 本文件整理專案目前已實作的功能、資料表結構、電子票證／銀行／證券明細拆解規則、測試模式與網頁介面規格，作為人類閱讀與後續維護的單一參考來源。
 
@@ -13,24 +13,29 @@
   - 內建台鐵、台北捷運、YouBike 與公車／客運解析（`core/transit.py`），可拆分業者、路線與站點，並支援連續進出站合併（`trip_links`）、手動連結／解除連結與復原（`trip_link_history`）。
   - 驗證碼：`[已實作]` 本機視窗人工輸入（`crawlers/captcha_dialog.py`，彈出時自動置頂並取得 Windows 前景鍵盤焦點）；`[規劃中]` CNN 驗證碼辨識與自動填入（如 `icash` 爬蟲）。
 - **銀行明細同步與解析**
-  - **中華郵政（`700`）**：`crawlers/bank_700_post_office.py` 已實作中華郵政 v3 定案解析規則（詳見第二節）。登入頁與截圖驗證碼前自動呼叫 `_dismiss_announcement_popup()` 關閉公告彈窗（支援原生 `alert`/`confirm`、彈窗內「確定／確認／我知道了／關閉」與 `#boxclose`）；登入後自動等待 `loading_t.gif` 消失，再展開側邊選單 `帳戶查詢` → `交易明細查詢`（含 JS 點擊備援），查詢送出後等待動畫結束並鎖定 `#css_table2 .css_tr[ng-repeat*='resultList']`，保留 `<br>` 換行；純數字與含 `*` 遮罩 `counterparty_account`（`< 16` 碼）於計算 `dedup_hash` 後自動左補零至 16 碼。
+  - **中華郵政（`700`）**：`crawlers/bank_700_post_office.py` 已實作中華郵政 v3 定案解析規則（詳見第二節）。登入頁與截圖驗證碼前自動呼叫 `_dismiss_announcement_popup()` 關閉公告彈窗；登入後自動等待 `loading_t.gif` 消失，再展開側邊選單 `帳戶查詢` → `交易明細查詢`（含 JS 點擊備援），保留 `<br>` 換行；純數字與含 `*` 遮罩 `counterparty_account`（`< 16` 碼）於計算 `dedup_hash` 後自動左補零至 16 碼。
   - **京城銀行（`054`）**：`crawlers/bank_054_ktb.py` 支援 Angular Material + PrimeNG `div.ui-table-wrapper`（8 欄）唯讀爬取與離線 HTML 解析，整合 `EncryptedVault`（`inst="054"`，欄位 `id_no`、`user_id`、`password`）與 `CaptchaDialog`（直接解碼 `img.form-code` base64 PNG）；支援 `票號`（`check_no`）欄位、存入列 `支出` 欄反向來源解析、`CLW` 無卡提款保留原文不拆解序號。
-  - 兩家銀行皆於 `try ... finally` 內執行安全登出，並支援 `--test` 旗標寫入隔離測試資料庫。
+  - **臺灣新光商業銀行（`103`）**：`crawlers/bank_103_skbank.py` 已整合至 `main.py` 並附單元測試 `tests/test_skbank_parser.py`，品牌標籤配色 `#C8102E`；支援備註規則（含 `備註1 == 對方帳號` 時省略重複顯示）；`_parse_agent_bank()` 遇純 4 碼代理行時僅寫入 `branch_code`，禁止自動將銀行別設為 `103` 或 `臺灣新光商業銀行`。
+  - 三家銀行爬蟲（`054`、`103`、`700`）皆於 `try ... finally` 內執行安全登出，支援 `--test` 旗標寫入隔離測試資料庫，並於主流程及獨立 CLI 執行時透過 `save_synced_bank_account_no()` 將完整帳號加密寫入 `data/vault.db`（標籤格式 `{base}::{CUR}::{tail}_{short_hash}`）。
 - **證券純帳務唯讀同步（永豐金證券 `9A00`）**
   - `crawlers/sec_9a00_sinopac.py` 同步庫存市值（`securities_positions`）、交割款 T+0／T+1／T+2（`securities_settlements`）、已實現損益（`securities_profit_loss`）與當日成交（`securities_trades`）。
 - **整合入口（`main.py`）與網頁儀表板（`web/dashboard_server.py`）**
-  - `main.py` 提供互動式主選單與 CLI 旗標：`1` / `--sync` 執行帳戶同步（電子票證／永豐金證券／郵局 700／京城銀行 054），同步多個目標時共用**單一 Chrome 瀏覽器**，開啟新分頁後立即關閉前一分頁，完成後於 `finally` 立即關閉（不等待 10 秒）；`2` / `--web` 啟動正式儀表板（`127.0.0.1:8766`）；`3` / `--web-test` 啟動測試儀表板（`127.0.0.1:8767`，顯示頂部琥珀色 `測試模式（TEST MODE）` 警示橫幅）。
-  - 帳戶頁（`/accounts`）依銀行／證券／電子票證大類再細分機構群組（`.account-inst-group`）；銀行帳號遮罩：京城銀行（`054`）與中華郵政（`700`）皆顯示**末五碼**（`****{digits[-5:]}`），郵局含 `*` 遮罩帳號亦支援 16 碼補零，`GR-` 劃撥帳號不加 `700` 前綴。
-  - 提供 `/overview`、`/accounts`、`/accounts/<id>`、`/transactions`、`/raw`、`/rules`、`/vault` 七個頁面；支援帳戶更名（`POST /api/accounts/rename`）、銀行交易個人備註儲存（`POST /api/bank/tx/note`）與銀行交易全欄位編輯／逐欄復原（`POST /api/bank/tx/edit`，含 `is_internal_transfer` 支出／收入／帳戶互轉切換、分類群組下拉選單與 `.bank-combo` 搜尋式銀行代碼／名稱下拉選單）。
-  - 銀行明細檢視視窗內嵌命名表單（`#bankInlineAliasBox`），可停留原頁面直接命名對方帳號或局號。
+  - `main.py` 提供互動式主選單與 CLI 旗標：`1` / `--sync` 執行正式帳戶同步（`data/bank_collector.db`）；`2` / `--sync-test`（或 `--test`）執行測試帳戶同步（`data/bank_collector_test.db`）；`3` / `--web` 啟動正式儀表板（`127.0.0.1:8766`）；`4` / `--web-test` 啟動測試儀表板（`127.0.0.1:8767`，顯示頂部琥珀色 `測試模式（TEST MODE）` 警示橫幅）。同步多個目標時共用**單一 Chrome 瀏覽器**，開啟新分頁後立即關閉前一分頁，完成後於 `finally` 立即關閉。
+  - 帳戶頁（`/accounts`）依銀行／證券／電子票證大類再細分機構群組（`.account-inst-group`）；未解鎖時銀行帳號顯示**末五碼**（`****{digits[-5:]}`），郵局含 `*` 遮罩帳號支援 16 碼補零，`GR-` 劃撥帳號不加 `700` 前綴；**解鎖 Vault 後儀表板全面顯示解密後的完整明碼帳號**。
+  - 提供 `/overview`、`/accounts`、`/accounts/<id>`、`/transactions`、`/raw`、`/rules`、`/naming`、`/vault` 八個頁面（已移除獨立 `/own-accounts` 頁面，保留 `GET /api/own-accounts`）；支援帳戶更名（`POST /api/accounts/rename`）、銀行交易個人備註儲存（`POST /api/bank/tx/note`）與銀行交易全欄位編輯／逐欄復原（`POST /api/bank/tx/edit`，含 `is_internal_transfer` 支出／收入／帳戶互轉切換、分類群組下拉選單與 `.bank-combo` 搜尋式銀行代碼／名稱下拉選單）。
+  - 銀行明細檢視視窗內嵌命名表單（`#bankInlineAliasBox`），可停留原頁面直接命名對方帳號或局號；點擊編輯別名時導向 `/naming`。
   - **電子支付條件式欄位（Schema v4）**：`bank_transactions` 新增 `actual_merchant`、`actual_branch`，前端透過 `isEPaymentBankTx()` 比對 `config/e_payments.json`（`387` 連加電子支付／LINE Pay Money、`388`–`397` 各專營業者、以及 `808` 玉山兼營僅比對關鍵字），僅命中電子支付業者時於編輯視窗顯示「實際店家／實際據點」欄位。
-- **全局規則、命名對照與設定架構（`/rules`）**
-  - `/rules` 命名區拆分為 4 個子分頁：**分行（局號）命名**、**銀行帳號命名**、**YouBike 站點命名**、**商家／分店代碼命名**。
+- **全局規則管理（`/rules`）與代碼／名稱管理（`/naming`）**
+  - 原 `/rules` 拆分為 **`/rules`（規則）** 與 **`/naming`（代碼與名稱管理）** 兩個頂層頁面。
+  - `/naming` 管理分行（局號）命名、銀行帳號命名、**本人帳號**（`#namingTabOwn`）、YouBike 站點命名、商家／分店代碼命名；所有刪除操作（`deleteCodeMapItem`、`deleteBankCounterpartyAlias`、`deleteCustomRule`）皆附 `confirm()` 確認視窗。
+  - **本人帳號與自動互轉辨識（Schema v5/v6）**：`/naming` → `本人帳號` 自動匯入已同步銀行帳戶（解鎖時顯示完整帳號，未解鎖時回退遮罩碼），依 `(bank_code, account_no/pattern)` 升冪排序，支援手動修改名稱（`POST /api/accounts/rename`）與手動新增（帶 `X-CSRF-Token`）；`get_bank_data()` 自動併入已同步銀行 `accounts` 與解鎖後 Vault 完整帳號比對對方戶名，命中本人帳戶時標記 `counterparty_is_own_account = True` 並將未分類交易預設為「帳戶互轉」（`is_internal_transfer = 1`）。
   - **SQLite 統一儲存與即時套用**：`code_aliases` 資料表統一管理 `YOUBIKE`、`MCDONALDS`、`BUS`、`CONVENIENCE`；查詢顯示時即時套用 `resolve_merchant_code()`，修改後舊明細立刻更新（免重爬）。API：`POST /api/codemap/save`、`POST /api/codemap/delete`。
   - **分類群組與規則**：`categories` 資料表含 `group_name`（`expense`／`income`／`transfer`）；`core/categories.py` 的 `MERCHANT_RULES` 單一來源自 `config/categories.json`；`builtin_rule_states` 與 `custom_category_rules` 支援變更前影響預覽與回溯套用。
   - **唯讀基準設定（`config/`）**：保留共用的 `banks.json`（37 家銀行代碼／全稱／簡稱／常見帳號長度）、`categories.json`（預設分類與規則種子）與 `e_payments.json`（電子支付業者清單與別稱關鍵字）。已移除地區性的 `config/code_map.json`、`data/code_map.json`、`vault_web.py`、`crawlers/ic_card_crawler.py` 與 `chromedriver-win64/`（改由 Selenium Manager 自動管理）。
-- **憑證加密保險箱（`/vault`）**
-  - 本機 AES-256-GCM 加密儲存於 `data/vault.db`，含 `Host` 標頭檢查、解鎖失敗冷卻與閒置自動鎖定；解鎖後可同步標籤至 `accounts.alias` 並複製完整卡號／帳號。
+- **憑證加密保險箱（`/vault`）與登入保護**
+  - 本機 AES-256-GCM 加密儲存於 `data/vault.db`，開啟網頁預設顯示登入解鎖畫面（`#vaultLoginGate` + `body.login-locked`），須透過 `POST /api/unlock` 解鎖後方可檢視儀表板與完整明碼帳號。
+  - 含 `Host` 標頭檢查、解鎖失敗冷卻與閒置自動鎖定；憑證 UI 隱藏內部同步用 `account_no` 項目（`::` 標籤），且 `_sync_vault_labels_to_db()` 與 `_enrich_dashboard_with_vault()` 略過內部 `::` 標籤以免覆蓋使用者 `accounts.alias`。
+  - `_match_vault_entry()` 優先比對 `institution_code` 避免跨銀行末碼衝突。
 - **全局測試模式與批次同步回滾工具**
   - `tools/test_env.py`：管理測試資料庫初始化、快照備份與環境檢查。
   - `tools/seed_fixtures.py`：產生隔離的 seed 測試資料。
@@ -178,7 +183,7 @@
   - 「分類」位於時間右側，`rowspan="2"` 跨滿整筆交易兩列，上下左右置中且底線對齊整筆交易底部。
   - 第二列反白機構標籤＋帳戶名稱從「交易類別」下方開始跨欄（`colspan="3"`），右側顯示「結存」。
   - 滑鼠滑過上下任一列皆透過 `.is-pair-hover` 同步反灰。
-  - 機構反白標籤配色（`10.5px`）：郵政 `#1B7F4B`、京城 `#D93B08`、一卡通 `#0E78A8`、悠遊卡 `#2554B0`、愛金卡 `#B86B14`、證券 `#0F7D72`、預設 `#475569`。
+  - 機構反白標籤配色（`10.5px`）：郵政 `#1B7F4B`、京城 `#D93B08`、新光 `#C8102E`、一卡通 `#0E78A8`、悠遊卡 `#2554B0`、愛金卡 `#B86B14`、證券 `#0F7D72`、預設 `#475569`。
   - 銀行名稱顯示原則：帳戶頁顯示全稱（來源 `core/institutions.py` `_RAW_BANKS` 與 DB `institutions.name`），`/transactions` 則顯示簡稱（`INST_SHORT_NAMES`／`getShortInstitutionName()`）並以 `title` 提示全稱。
   - 顯示精簡與半型規範：交易類別改為純文字（移除 `.badge.neutral` 灰底膠囊）、移除「已編輯」標籤、YouBike 移除「還車站」後綴、`esc()` 內建 `toHalfWidth()` 統一轉半型字元。
   - 合併旅程精簡格式：同站進出顯示 `台南站(12:01→12:09) · 7 分鐘`；異站顯示 `民雄站(19:28) → 善化站(20:35) · 1 小時 7 分`。
@@ -197,11 +202,12 @@
 - **全局測試模式**：設定 `BDC_TEST_MODE=1` 或傳入 `--test`。
 
 ```powershell
-# 互動式整合選單（1: 同步含京城 054 / 2: 正式儀表板 8766 / 3: 測試儀表板 8767）
+# 互動式整合選單（1: 正式同步 / 2: 測試同步 / 3: 正式儀表板 8766 / 4: 測試儀表板 8767）
 .\main.py
 
 # CLI 快捷啟動（網頁伺服器呼叫 web.dashboard_server.run_server()）
 .\main.py --sync
+.\main.py --sync-test   # 或 --test
 .\main.py --web
 .\main.py --web-test
 
@@ -209,9 +215,10 @@
 python -m web.dashboard_server
 python -m web.dashboard_server --test
 
-# 執行個別銀行唯讀同步（需使用 -m 模組執行）
+# 執行個別銀行唯讀同步（需使用 -m 模組執行；會同步加密寫入完整帳號至 vault.db）
 python -m crawlers.bank_700_post_office
 python -m crawlers.bank_054_ktb
+python -m crawlers.bank_103_skbank
 
 # 測試模式檢查與回滾工具自我測試
 python -m tools.test_env check

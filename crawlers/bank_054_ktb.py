@@ -738,6 +738,9 @@ class KtbCrawler:
         db_path: Path = DEFAULT_DB_PATH,
         month_label: str | None = None,
         manual_query: bool = False,
+        vault: Any | None = None,
+        vault_key: bytes | None = None,
+        vault_label: str = "default",
     ) -> dict[str, Any]:
         """登入京城銀行並將交易明細去重寫入 SQLite。"""
         init_db(db_path)
@@ -787,7 +790,19 @@ class KtbCrawler:
                 self._logout_quietly()
 
             masked_no = mask_account_no(acct_no)
-            account_key_hash = compute_account_key_hash(INST_CODE, acct_no)
+            if vault is not None and vault_key is not None and acct_no:
+                from core.vault import save_synced_bank_account_no
+
+                save_synced_bank_account_no(
+                    vault,
+                    vault_key,
+                    INST_CODE,
+                    acct_no,
+                    account_label=vault_label,
+                    masked_no=masked_no,
+                    currency="TWD",
+                )
+            account_key_hash = compute_account_key_hash(INST_CODE, acct_no, currency="TWD")
             account_id = ensure_bank_account(
                 conn,
                 inst_code=INST_CODE,
@@ -795,6 +810,7 @@ class KtbCrawler:
                 masked_no=masked_no,
                 alias=f"京城銀行 {masked_no}",
                 account_key_hash=account_key_hash,
+                currency="TWD",
             )
             inserted, skipped = insert_bank_transactions(
                 conn,
@@ -856,6 +872,8 @@ def _load_vault_ktb_entries(vault_path: Path) -> list[dict[str, str]]:
                     "id_no": id_no,
                     "user_id": user_id,
                     "password": password,
+                    "vault": vault,
+                    "vault_key": key,
                 }
             )
         else:
@@ -909,6 +927,9 @@ def main() -> None:
                 db_path=db_path,
                 month_label=month_label,
                 manual_query=args.manual,
+                vault=entry.get("vault"),
+                vault_key=entry.get("vault_key"),
+                vault_label=label,
             )
             print(f"[054] 同步完成 [{label}]：{result['message']}")
         finally:

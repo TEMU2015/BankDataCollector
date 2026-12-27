@@ -183,6 +183,9 @@ def _serialize_accounts(
     flat_entries: list[dict[str, Any]] = []
 
     for inst_key, acct_label, fld_key, updated_at in raw_entries:
+        # 隱藏爬蟲自動寫入的銀行完整帳號項目（僅供本人帳號／顯示端解密讀取，不顯示於憑證管理列表）
+        if fld_key == "account_no" and "::" in str(acct_label or ""):
+            continue
         inst = get_institution(inst_key)
         plain = vault.get_secret(inst_key, fld_key, key, account_label=acct_label) or ""
         masked = mask_field_value(fld_key, plain)

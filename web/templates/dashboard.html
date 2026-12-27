@@ -7,6 +7,20 @@
 <style id="dashboard-style">/*DASHBOARD_CSS*/</style>
 </head>
 <body>
+<!-- 全域登入閘門：未解鎖保險箱時強制要求主密碼登入 -->
+<div id="vaultLoginGate" class="login-gate" hidden>
+  <form class="login-gate-card" onsubmit="submitVaultLoginGate(event)">
+    <div class="login-gate-brand">
+      <span class="brand-dot"></span>
+      <span>BankDataCollector</span>
+    </div>
+    <h1 class="login-gate-title">請先登入以檢視資料</h1>
+    <p class="login-gate-sub">請輸入憑證保險箱主密碼；登入後系統所有帳號將以明碼顯示。</p>
+    <input id="loginGatePassword" type="password" class="login-gate-input" placeholder="輸入主密碼" autocomplete="current-password" required />
+    <div id="loginGateError" class="form-error" hidden></div>
+    <button id="loginGateSubmitBtn" type="submit" class="primary login-gate-btn">解鎖並進入系統</button>
+  </form>
+</div>
 <nav class="topbar">
   <div class="topbar-inner">
     <div class="topbar-left">
@@ -19,7 +33,8 @@
         <a class="nav-tab" href="/accounts" data-nav="accounts">帳戶</a>
         <a class="nav-tab" href="/transactions" data-nav="transactions">明細</a>
         <a class="nav-tab" href="/raw" data-nav="raw">原始</a>
-        <a class="nav-tab" href="/rules" data-nav="rules">規則管理</a>
+        <a class="nav-tab" href="/rules" data-nav="rules">規則</a>
+        <a class="nav-tab" href="/naming" data-nav="naming">代碼與名稱管理</a>
         <a class="nav-tab" href="/vault" data-nav="vault">憑證管理</a>
       </div>
     </div>
@@ -492,17 +507,28 @@
         </table>
       </div>
     </div>
+  </section>
 
-    <div id="bankAliasPanel" class="card" style="margin-top:16px;">
+  <!-- 5b. 代碼與名稱管理 (/naming) -->
+  <section id="view-naming" class="page-view" hidden>
+    <div class="section-head">
+      <div>
+        <h1 class="page-title">代碼與名稱管理</h1>
+        <div class="page-sub">管理分行／局號、銀行帳號（含本人帳號與跨行比對）、YouBike 站點及商家／分店代碼；皆即時套用至顯示端</div>
+      </div>
+    </div>
+
+    <div id="bankAliasPanel" class="card">
       <div class="table-toolbar" style="margin-bottom:8px;">
         <div class="toolbar-title">
           <h2 style="margin:0;">代碼與名稱對照管理</h2>
-          <span class="muted" style="font-size:12px;">分行局號與銀行帳號存於資料庫；YouBike 與商家／分店代碼存於 data/code_map.json（免改程式碼、方便備份）</span>
+          <span class="muted" style="font-size:12px;">全部對照資料統一儲存於 SQLite 資料庫（免改程式碼、方便備份）</span>
         </div>
       </div>
       <div class="sub-tabs" role="tablist" aria-label="代碼命名分類" style="margin-bottom:12px;">
         <button type="button" class="sub-tab active" data-naming-tab="branch" onclick="switchNamingTab('branch')">分行（局號）命名</button>
         <button type="button" class="sub-tab" data-naming-tab="account" onclick="switchNamingTab('account')">銀行帳號命名</button>
+        <button type="button" class="sub-tab" data-naming-tab="own" onclick="switchNamingTab('own')">本人帳號</button>
         <button type="button" class="sub-tab" data-naming-tab="youbike" onclick="switchNamingTab('youbike')">YouBike 站點命名</button>
         <button type="button" class="sub-tab" data-naming-tab="merchant" onclick="switchNamingTab('merchant')">商家／分店代碼命名</button>
       </div>
@@ -527,23 +553,85 @@
 
       <!-- Tab 2: 銀行帳號命名 -->
       <div id="namingTabAccount" hidden>
+        <div class="rule-form-row" style="margin-bottom:8px; align-items:center;">
+          <select id="bankAliasSourceAccount" style="min-width:220px;" onchange="onSelectOwnAccountSource()">
+            <option value="">（選填）從已同步帳號帶入為本人帳號...</option>
+          </select>
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; user-select:none;">
+            <input id="bankAliasIsOwn" type="checkbox" onchange="onToggleOwnAccountCheck()" />
+            本人帳號（預設帳戶互轉）
+          </label>
+          <input id="bankAliasDefaultCategory" type="text" list="categoryDatalist" placeholder="預設交易類別（本人帳號預設：帳戶互轉）" style="min-width:220px;" />
+        </div>
         <div class="rule-form-row" style="margin-bottom:10px;">
-          <input id="bankAliasBankCode" type="text" list="bankCodeDatalist" placeholder="銀行代碼（留空不限）" style="width:160px;" />
-          <input id="bankAliasPattern" type="text" placeholder="帳號或模糊樣式（例 0035*****03484）" style="min-width:220px;" />
+          <input id="bankAliasBankCode" type="text" list="bankCodeDatalist" placeholder="銀行代碼（留空不限，支援跨行比對）" style="width:190px;" />
+          <input id="bankAliasPattern" type="text" placeholder="帳號或模糊樣式（例 0035*****03484 或 09xxxxxxxx）" style="min-width:240px;" />
           <input id="bankAliasName" type="text" placeholder="對方戶名／顯示名稱" style="min-width:160px;" />
           <input id="bankAliasNote" type="text" placeholder="備註（選填）" style="min-width:140px;" />
           <button type="button" class="primary" onclick="saveBankCounterpartyAlias('account')">儲存帳號命名</button>
         </div>
         <div id="bankAliasError" class="form-error" style="margin-bottom:8px;" hidden></div>
-        <div class="table-scroll" style="max-height:320px;">
-          <table class="tx-table" style="min-width:640px;">
-            <thead><tr><th>銀行代碼</th><th>帳號／模糊樣式</th><th>對方戶名</th><th>備註</th><th class="center">操作</th></tr></thead>
+        <div class="table-scroll" style="max-height:360px;">
+          <table class="tx-table" style="min-width:720px;">
+            <thead><tr><th>銀行代碼</th><th>帳號／模糊樣式</th><th>顯示名稱</th><th class="center">類型</th><th>預設類別</th><th>備註</th><th class="center">操作</th></tr></thead>
             <tbody id="bankAliasBody"></tbody>
           </table>
         </div>
       </div>
 
-      <!-- Tab 3: YouBike 站點命名 -->
+      <!-- Tab 3: 本人帳號（自動匯入已同步帳戶 + 手動補登） -->
+      <div id="namingTabOwn" hidden>
+        <div class="table-toolbar" style="margin-bottom:8px;">
+          <h3 style="margin:0;">已同步本人帳號（自動匯入）</h3>
+          <div id="ownAccountsVaultBadge" class="summary-chips"></div>
+        </div>
+        <div class="table-scroll" style="max-height:320px; margin-bottom:16px;">
+          <table class="tx-table" style="min-width:680px;">
+            <thead>
+              <tr>
+                <th>銀行代碼</th>
+                <th>機構名稱</th>
+                <th>帳號（全碼／遮罩）</th>
+                <th>帳戶名稱</th>
+                <th class="center">幣別</th>
+                <th>預設交易類別</th>
+                <th class="center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="syncedOwnAccountsBody"></tbody>
+          </table>
+        </div>
+        <div class="table-toolbar" style="margin-bottom:8px;">
+          <h3 style="margin:0;">額外本人帳號（手動新增／未同步帳戶）</h3>
+          <span class="muted" style="font-size:12px;">儲存後自動歸類為本人帳號（預設「帳戶互轉」），並支援跨銀行代碼比對</span>
+        </div>
+        <div class="rule-form-row" style="margin-bottom:10px;">
+          <input id="manualOwnBankCode" type="text" list="bankCodeDatalist" placeholder="銀行代碼（留空不限）" style="width:160px;" />
+          <input id="manualOwnPattern" type="text" placeholder="帳號全碼或模糊樣式（例 0035*****03484）" style="min-width:240px;" />
+          <input id="manualOwnName" type="text" placeholder="帳戶顯示名稱" style="min-width:170px;" />
+          <input id="manualOwnCategory" type="text" value="帳戶互轉" placeholder="預設類別（帳戶互轉）" style="width:140px;" />
+          <input id="manualOwnNote" type="text" placeholder="備註（選填）" style="min-width:140px;" />
+          <button type="button" class="primary" onclick="saveManualOwnAccount()">儲存本人帳號</button>
+        </div>
+        <div id="manualOwnError" class="form-error" style="margin-bottom:8px;" hidden></div>
+        <div class="table-scroll" style="max-height:320px;">
+          <table class="tx-table" style="min-width:680px;">
+            <thead>
+              <tr>
+                <th>銀行代碼</th>
+                <th>帳號／模糊樣式</th>
+                <th>顯示名稱</th>
+                <th>預設類別</th>
+                <th>備註</th>
+                <th class="center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="manualOwnAccountsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 4: YouBike 站點命名 -->
       <div id="namingTabYoubike" hidden>
         <div class="rule-form-row" style="margin-bottom:10px;">
           <input id="youbikeCodeInput" type="text" placeholder="站點代碼（例 5XF4）" style="width:150px;" />
@@ -559,7 +647,7 @@
         </div>
       </div>
 
-      <!-- Tab 4: 商家／分店代碼命名 -->
+      <!-- Tab 5: 商家／分店代碼命名 -->
       <div id="namingTabMerchant" hidden>
         <div class="rule-form-row" style="margin-bottom:10px;">
           <select id="merchantCodeNsSelect" style="width:150px;">
@@ -583,6 +671,7 @@
   </section>
 
   <!-- 6. 憑證管理 (/vault) -->
+
   <section id="view-vault" class="page-view" hidden>
     <div class="vault-frame-wrap">
       <iframe id="vaultAppFrame" class="vault-frame" src="/vault-app" title="憑證保險箱管理"></iframe>

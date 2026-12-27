@@ -1,6 +1,6 @@
 # BankDataCollector — LLM Reconstruction Specification
 
-> Last updated: 2026-12-26 16:05 (UTC+8)
+> Last updated: 2026-12-27 (UTC+8)
 
 This document is a self-contained technical blueprint enabling any LLM to rebuild an equivalent `BankDataCollector` system without prior conversation history.
 
@@ -11,25 +11,27 @@ Status legend used in this spec: **`[Implemented]`** = active in current codebas
 - **Runtime**: Python 3.14+ (`.venv`), SQLite 3, Selenium (read-only scraping), Tkinter (`CaptchaDialog` — **`[Implemented]`** manual captcha fallback/input; CNN captcha recognition & auto-fill e.g. for `icash` is **`[Planned]`**), AES-256-GCM local vault, single-file-rendered HTTP dashboard (`web/dashboard_server.py`).
 - **Directories**:
   - `config/`: `banks.json` (37 banks: `code`, `name`, `short_name`, `typical_length`, `note` + `institution_short_names`), `categories.json` (`uncategorized`, `groups`, `merchant_rules` — single source of truth for `core/categories.py`), `e_payments.json` (`387` LINE Pay Money separated from `391` iPASS MONEY, `388`-`397` dedicated e-payment providers, `808` E.SUN keyword-only matching).
-  - `core/`: `config_store.py` (loads `config/*.json` seeds including `get_e_payments_config()`), `categories.py` (category constants & loader reading `config/categories.json`), `code_resolver.py` (regex detection & resolution using SQLite `code_aliases`), `db.py` (SQLite schema, `account_key_hash`, `code_aliases`, `categories.group_name`, override/history persistence, `get_dashboard_data()`, display-time resolution), `migrations.py` (centralized `PRAGMA user_version` runner, currently `SCHEMA_VERSION = 4`, auto-backup & downgrade guard), `institutions.py` (single source for bank/securities/e-ticket names & codes), `normalizer.py`, `transit.py`, `vault.py`.
-  - `crawlers/`: `captcha_dialog.py`, `ipass_crawler.py`, `easycard_crawler.py`, `icash_crawler.py`, `bank_700_post_office.py`, `bank_054_ktb.py` (supports `--manual` multi-range query mode and `--month` warning), `sec_9a00_sinopac.py`. Both `054` and `700` mask account numbers to last 5 digits (`****{digits[-5:]}`).
-  - `main.py`: creates one shared Chrome WebDriver across Post Office `700`, KTB `054`, and e-tickets using `driver.switch_to.new_window("tab")`, closes the previous tab immediately after opening the next, and calls `driver.quit()` immediately in `finally`. Restricts web server launch to `main.py`.
-  - `web/`: `dashboard.py` (passes `banks_config`, `category_groups`, `code_map`, `e_payments_config` in HTML payload), `dashboard_server.py` (`127.0.0.1:8766` prod / `8767` test; `Host` header check, unlock cooldown, idle lock), `templates/dashboard.html` (4 tabbed naming panels in `/rules`, inline `#bankInlineAliasBox` in `#bankTxDetailModal`, renamed `交易對象` / `備註／附言` headers), `static/dashboard.css` (`.account-inst-group`), `static/dashboard.js` (`isEPaymentBankTx()`, `stripTransitListTags()`, deduped `partySubLines`, conditional `actual_merchant`/`actual_branch` inputs, `.bank-combo` searchable dropdowns).
-  - `tests/`: pytest suite covering config single source, `code_aliases`, DB indexes/FKs, post office parser, eticket parsers, normalizer, transit, vault, and security checks.
+  - `core/`: `config_store.py` (loads `config/*.json` seeds including `get_e_payments_config()`), `categories.py` (category constants & loader reading `config/categories.json`), `code_resolver.py` (regex detection & resolution using SQLite `code_aliases`), `db.py` (SQLite schema, currency-aware `account_key_hash`, `code_aliases`, `categories.group_name`, override/history persistence, `get_dashboard_data()` with `institution_code`, `get_bank_data(extra_own_aliases)` with automatic own-account counterparty matching), `migrations.py` (centralized `PRAGMA user_version` runner, currently **`SCHEMA_VERSION = 6`**, auto-backup & downgrade guard), `institutions.py` (single source for bank/securities/e-ticket names & codes), `normalizer.py`, `transit.py`, `vault.py` (includes `save_synced_bank_account_no()` for encrypted full bank account numbers under `{base}::{CUR}::{tail}_{short_hash}`).
+  - `crawlers/`: `captcha_dialog.py`, `ipass_crawler.py`, `easycard_crawler.py`, `icash_crawler.py`, `bank_700_post_office.py`, `bank_054_ktb.py` (supports `--manual` multi-range query mode and `--month` warning), `bank_103_skbank.py` (Shin Kong Bank `103`, `_same_account_token()` memo omission, `_parse_agent_bank()` does NOT auto-assign bank code `103` for pure 4-digit agent codes), `sec_9a00_sinopac.py`. All 3 bank crawlers (`054`, `103`, `700`) pass `vault` and `vault_key` into `sync_to_db()` in both `main.py` and standalone CLI runs.
+  - `main.py`: creates one shared Chrome WebDriver across banks and e-tickets using `driver.switch_to.new_window("tab")`, closes the previous tab immediately after opening the next, and calls `driver.quit()` immediately in `finally`. Supports `--sync`, `--sync-test` / `--test`, `--web`, `--web-test` and a 4-item interactive menu. Restricts web server launch to `main.py`.
+  - `web/`: `dashboard.py` (passes `banks_config`, `category_groups`, `code_map`, `e_payments_config` in HTML payload), `dashboard_server.py` (`127.0.0.1:8766` prod / `8767` test; `Host` header check, unlock cooldown, idle lock, skips internal `::` vault labels when syncing aliases, `_match_vault_entry()` prioritizes `institution_code`, injects decrypted full account numbers into dashboard & bank counterparty resolution after unlock), `vault_server.py` (`_serialize_accounts()` hides internal `::` synced `account_no` entries), `templates/dashboard.html` (global `#vaultLoginGate`, split `/rules` and `/naming` with `#namingTabOwn`, standalone `/own-accounts` route removed while retaining `GET /api/own-accounts`, inline `#bankInlineAliasBox` in `#bankTxDetailModal`, renamed `交易對象` / `備註／附言` headers), `static/dashboard.css` (`.account-inst-group`, `.inst-invert-badge.skbank { background: #C8102E; }`, `body.login-locked`), `static/dashboard.js` (`isEPaymentBankTx()`, `stripTransitListTags()`, deduped `partySubLines`, conditional `actual_merchant`/`actual_branch` inputs, `.bank-combo` searchable dropdowns, own-accounts sorting by `(bank_code, account_no/pattern)` & inline `renameSyncedOwnAccount()`, `confirm()` on deletions, `X-CSRF-Token` on own-account save, `toggleBankAliasPanel()` redirecting to `"naming"`).
+  - `tests/`: pytest suite covering config single source, `code_aliases`, DB indexes/FKs, post office parser, `test_skbank_parser.py` (Shin Kong `103` parser & 4-digit agent code rule), eticket parsers, normalizer, transit, vault, and security checks.
   - `tools/`: `test_env.py`, `seed_fixtures.py`, `delete_sync.py`, `merge_duplicate_accounts.py`.
   - `docs/`: `DATABASE_SCHEMA.md`, `FEATURES.md`, `LLM_REBUILD_SPEC.md`.
   - **Gitignored (`.gitignore`)**: `*__pycache__`, `.env`, `.venv`, `.vscode`, `*.pyc`, `captcha.png`, `data/`, `output/`, `HANDOFF.md`, `shioaji.log`, `chromedriver-win64/`.
 
 ### Crawler Naming Policy
-- Target rule: name crawlers by numeric institution code + English name (e.g., Post Office `700`, Sinopac Securities `9A00`). E-tickets without numeric bank codes keep `ipass`, `easycard`, `icash`.
+- Target rule: name crawlers by numeric institution code + English name (e.g., Post Office `700`, Shin Kong `103`, Sinopac Securities `9A00`). E-tickets without numeric bank codes keep `ipass`, `easycard`, `icash`.
 - **Python import constraint**: module filenames starting with digits (e.g., `700_post_office.py`) raise `SyntaxError` on `from crawlers.700_post_office import ...`. Use a valid Python identifier prefix/suffix such as `bank_700_post_office.py` or `post_office_700.py` and update all imports (`tools/seed_fixtures.py`).
 
 ## 2. Database Schema Contract (SQLite)
 
 - DB paths: `data/bank_collector.db` (prod), `data/bank_collector_test.db` (test when `BDC_TEST_MODE=1` or `--test`), backups in `data/backups/`.
-- Schema version: **`SCHEMA_VERSION = 4`** (`core/migrations.py` with auto-backup before upgrading existing DBs and downgrade `RuntimeError` guard). See `docs/DATABASE_SCHEMA.md` for full ER diagram & FK constraints.
+- Schema version: **`SCHEMA_VERSION = 6`** (`core/migrations.py` with auto-backup before upgrading existing DBs and downgrade `RuntimeError` guard). See `docs/DATABASE_SCHEMA.md` for full ER diagram & FK constraints.
+  - **v5**: added `is_own_account`, `source_account_id`, `default_category` to `bank_counterparty_aliases`.
+  - **v6**: `_migrate_v6_account_unique_by_hash()` rebuilds `accounts` to **drop** `UNIQUE(institution_id, account_type, masked_no)` and replaces `idx_accounts_key_hash_unique` with `(institution_id, account_type, currency, account_key_hash) WHERE account_key_hash IS NOT NULL AND account_key_hash != ''`.
 - Core tables (all 6 sync tables include `sync_log_id INTEGER REFERENCES sync_logs(id) ON DELETE SET NULL`):
-  1. `institutions`, `accounts` (with `alias`, `masked_no`, `last_balance`, `account_key_hash` SHA-256 identity with partial unique index).
+  1. `institutions`, `accounts` (with `alias`, `masked_no`, `last_balance`, `currency`, `account_key_hash` = `SHA-256("{CODE}|{digits}")` for empty/`TWD` or `SHA-256("{CODE}|{digits}|{CURRENCY}")` for non-`TWD`; `ensure_bank_account()` / `ensure_securities_account()` do NOT fall back to `masked_no` when `key_hash` is set). Full bank account numbers are encrypted in `data/vault.db`.
   2. `categories` (`id`, `name UNIQUE`, `group_name TEXT NOT NULL DEFAULT 'expense'`) — seeded from `config/categories.json` (`expense`, `income`, `transfer`).
   3. `code_aliases` (`namespace`, `code`, `label`, `note`, `updated_at`, `PRIMARY KEY (namespace, code)`) — unified store for `YOUBIKE`, `MCDONALDS`, `BUS`, `CONVENIENCE`. Applied **retroactively at display time** in `get_dashboard_data()` when `ov_merchant is None`.
   4. `e_ticket_transactions` (`id`, `account_id`, `tx_datetime`, `tx_type`, `merchant_name`, `location`, `amount`, `balance_after`, `category`, `is_internal_transfer`, `raw_description`, `dedup_hash`, `sync_log_id`, extra JSON metadata).
@@ -39,8 +41,8 @@ Status legend used in this spec: **`[Implemented]`** = active in current codebas
   7. `trip_links` (`id`, `entry_tx_id`, `exit_tx_id`, `link_type`) + `trip_link_history` (undo support).
   8. `bank_transactions` (content-only `dedup_hash` with `UNIQUE(account_id, dedup_hash)`; includes `withdrawal`, `deposit`, `fee`, `balance_after`, `summary`, `counterparty_bank_code`, `counterparty_bank_name`, `counterparty_account`, `counterparty_name`, `branch_code`, `check_no`, `tx_seq`, `machine_peer_bank`, `machine_bank_code`, `machine_id`, `remark`, `memo`, `user_note TEXT NOT NULL DEFAULT ''`, v4 `actual_merchant`/`actual_branch`, `raw_json`, `is_internal_transfer`, `sync_log_id`).
      - `BANK_TX_EDITABLE_FIELDS`: includes `category`, `is_internal_transfer`, `summary`, `counterparty_bank_code`, `counterparty_bank_name`, `counterparty_account`, `counterparty_name`, `branch_code`, `check_no`, `machine_bank_code`, `machine_id`, `fee`, `tx_seq`, `actual_merchant`, `actual_branch`, `remark`, `memo`, `user_note`.
-  9. `bank_counterparty_aliases` (`id`, `bank_code`, `account_pattern`, `alias`, `note`, `updated_at`). Global across banks; `bank_code=""` matches all banks; `account_pattern` supports `*` glob via `fnmatch`.
-     - Resolution order for each bank row: match `(counterparty_bank_code, counterparty_account)` if `counterparty_account` is non-empty; else fallback to `(institution_code or "700", branch_code)` if `branch_code` is non-empty.
+  9. `bank_counterparty_aliases` (`id`, `bank_code`, `account_pattern`, `alias`, `note`, `is_own_account`, `source_account_id`, `default_category`, `updated_at`). Global across banks; `bank_code=""` matches all banks; `account_pattern` supports `*` glob via `fnmatch`.
+     - Resolution order for each bank row: `get_bank_data(db_path, extra_own_aliases)` merges synced bank `accounts` (`masked_no` fallback) plus unlocked full account numbers from Vault; matches set `counterparty_is_own_account = True` and default unclassified transactions to `"帳戶互轉"` (`is_internal_transfer = 1`). Otherwise match `(counterparty_bank_code, counterparty_account)` if `counterparty_account` is non-empty; else fallback to `(institution_code or "700", branch_code)` if `branch_code` is non-empty.
   10. `securities_positions`, `securities_settlements` (`T+0`/`T+1`/`T+2`), `securities_profit_loss`, `securities_trades`.
 
 ## 3. Parsing & Normalization Rules
@@ -138,10 +140,10 @@ Status legend used in this spec: **`[Implemented]`** = active in current codebas
   - Row 2: empty col under `交易時間`; `<td colspan="3">` starting under `交易類別` with inverted institution badge + account label + action buttons; balance right-aligned in col 6.
   - Vertical align: `middle` on Row 1 and spanned category cell; horizontal align: `center` on category `th` & `td.tx-e-cat`.
   - Unified hover: `mouseenter`/`mouseleave` toggles `.is-pair-hover` on both rows sharing `data-tx-pair="${tx.id}"`.
-  - Institution badge colors (`10.5px`, white text, `border-radius: 5px`): `post #1B7F4B`, `ktb #D93B08`, `ipass #0E78A8`, `easycard #2554B0`, `icash #B86B14`, `sec #0F7D72`, default `#475569`.
+  - Institution badge colors (`10.5px`, white text, `border-radius: 5px`): `post #1B7F4B`, `ktb #D93B08`, `skbank #C8102E`, `ipass #0E78A8`, `easycard #2554B0`, `icash #B86B14`, `sec #0F7D72`, default `#475569`.
   - Institution display names: full official name on account pages (`core/institutions.py` `_RAW_BANKS` / DB `institutions.name`); short name on `/transactions` (`INST_SHORT_NAMES` + `getShortInstitutionName()` with full-name `title` tooltip).
   - Plain text & half-width rules: transaction type renders as plain text (no `.badge.neutral` pill background); `已編輯` badge removed; YouBike `（還車站）` / `還車站` suffix removed; `toHalfWidth()` applied inside `esc()` so all rendered strings use half-width characters.
-  - Merged trip display format: same station `台南站(12:01→12:09) · 7 分鐘`; different stations `民雄站(19:28) → 善化站(20:35) · 1 小時 7 分`.
+  - Merged trip display format: same station `台北站(12:01→12:09) · 7 分鐘`; different stations `台北站(19:28) → 桃園站(20:35) · 1 小時 7 分`.
   - Internal transfer row graying is currently **`[Deferred]`** (`.internal-transfer-row` stays full opacity).
   - Scheme F single-row layout is showcase-only (`output/_build_4layouts.py`, gitignored); Scheme G is **`[Implemented]`** on `/transactions`.
 - **Three-layer merchant vs note**:
@@ -153,22 +155,23 @@ Status legend used in this spec: **`[Implemented]`** = active in current codebas
   - Account column on `/transactions` and `/accounts/<id>` uses `.acct-mono` + `formatBankAccountHtml()` (left-padded to 16 digits via `padStart(16, "0")` with excess leading zeros dimmed in `.acct-pad-zero`).
   - Standalone `原始` button removed; 4-column raw sync table (`唯一代碼 / 序號 | 同步時間 | 原始時間 | 原始摘要`) is embedded inside `#detailModal` and `#bankTxDetailModal`.
   - `#bankTxDetailModal` is placed at top level (read-only except `#bankTxUserNoteInput` + save button); `#bankTxEditModal` edits all 15 `BANK_TX_EDITABLE_FIELDS` with per-field `復原` buttons.
-  - Write APIs (CSRF-protected via `CSRF_TOKEN`): `POST /api/accounts/rename`, `POST /api/bank/tx/note`, `POST /api/bank/tx/edit`.
+  - Write APIs (CSRF-protected via `CSRF_TOKEN`): `POST /api/accounts/rename`, `POST /api/bank/tx/note`, `POST /api/bank/tx/edit`, own-account save/delete (sends `X-CSRF-Token: CSRF_TOKEN`).
 
 ## 5. Verification Commands, Acceptance Notes & Git Rules
 
 ```powershell
-.\main.py                               # interactive menu: 1 sync (incl. KTB 054), 2 prod web (8766), 3 test web (8767)
-.\main.py --sync / --web / --web-test   # CLI shortcuts (web invokes web.dashboard_server.run_server())
-python -m web.dashboard_server          # prod: 127.0.0.1:8766 (auto-migrates DB via init_db())
-python -m web.dashboard_server --test   # test: 127.0.0.1:8767
-python -m crawlers.bank_700_post_office # MUST use -m so repo root is on sys.path
-python -m crawlers.bank_054_ktb         # KTB 054 crawler module
+.\main.py                                           # interactive menu: 1 prod sync, 2 test sync, 3 prod web (8766), 4 test web (8767)
+.\main.py --sync / --sync-test / --web / --web-test # CLI shortcuts (--test aliases --sync-test)
+python -m web.dashboard_server                      # prod: 127.0.0.1:8766 (auto-migrates DB via init_db())
+python -m web.dashboard_server --test               # test: 127.0.0.1:8767
+python -m crawlers.bank_700_post_office             # MUST use -m so repo root is on sys.path
+python -m crawlers.bank_054_ktb                     # KTB 054 crawler module
+python -m crawlers.bank_103_skbank                  # Shin Kong 103 crawler module
 python -m tools.test_env check
 python -m tools.delete_sync --self-test --test
 ```
 
-- **Regression tests (`[Implemented]`)**: pytest suite under `tests/` (29 tests covering config single source, `code_aliases`, DB indexes/FKs, Post Office v3, e-tickets, normalizer, transit, vault, and security checks). Run via `.\.venv\Scripts\python.exe -m pytest -v`.
+- **Regression tests (`[Implemented]`)**: pytest suite under `tests/` (covering config single source, `code_aliases`, DB indexes/FKs, Post Office v3, Shin Kong `103` parser & 4-digit agent code rule, e-tickets, normalizer, transit, vault, and security checks). Run via `.\.venv\Scripts\python.exe -m pytest -v`.
 - **Planned CNN captcha spec (`[Planned]`)**: document training dataset, accuracy threshold, auto-fill hook, and fallback-to-`CaptchaDialog` rules in a separate spec once implemented (current code uses `CaptchaDialog` manual input).
 - Commit on feature branches (`TEMU2015 <my-email@gmail.com>`); push only when explicitly requested for PR preparation.
 - Never commit `data/`, `output/`, `.env`, `captcha.png`, `shioaji.log`, or `.env.example`.
